@@ -1,7 +1,7 @@
 /**
  * Run selected gates: `tsx scripts/gates/run.ts [crap|dry|deps|test-lint ...] [--all] [--base <ref>]`.
  * No gate names = all four fast code gates. Writes .metrics/<gate>.json; exit code from changed items only.
- * mutate gate: TODO, see README.
+ * mutate gate: own entry point (scripts/gates/mutate.ts).
  */
 import { runCrap } from './crap';
 import { runDeps } from './deps';
@@ -19,8 +19,12 @@ export const GATES: Record<string, (o: GateOptions) => GateResult> = {
 
 const argv = process.argv.slice(2);
 
-// TODO: mutate gate (copy mutate.ts, lib/mutants.ts, lib/testmap.ts from keeptrack-space scripts/gates once it is finished).
-runSync();
+if (argv[0] === 'mutate') {
+  // Long-running, resumable: own entry point (scripts/gates/mutate.ts).
+  void import('./mutate').then((m) => m.main(argv.slice(1))).then((c) => process.exit(c));
+} else {
+  runSync();
+}
 
 function runSync() {
 const flagsWithValue = new Set(['--base']);
