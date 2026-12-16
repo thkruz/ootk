@@ -65,12 +65,14 @@ export function findDuplicates(fns: FunctionInfo[], threshold = DRY_THRESHOLD, m
 
   for (let i = 0; i < cands.length; i++) {
     const shared = new Map<number, number>();
+    let commonCount = 0;
 
     for (const fp of prints[i]) {
       const list = index.get(fp)!;
 
       // Skip very common fingerprints: they cannot make a 0.8 pair on their own and blow up the scan.
       if (list.length > 400) {
+        commonCount++;
         continue;
       }
       for (const j of list) {
@@ -80,7 +82,8 @@ export function findDuplicates(fns: FunctionInfo[], threshold = DRY_THRESHOLD, m
       }
     }
     for (const [j, count] of shared) {
-      const bound = count / Math.max(prints[i].size, prints[j].size);
+      // Skipped common fingerprints may also be shared, so count them all to keep the bound an upper bound.
+      const bound = (count + commonCount) / Math.max(prints[i].size, prints[j].size);
 
       if (bound < threshold - 0.2) {
         continue;
