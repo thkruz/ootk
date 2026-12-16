@@ -1,6 +1,6 @@
 {
   "name": "ootk",
-  "version": "8.3.0",
+  "version": "8.3.1",
   "type": "module",
   "description": "Orbital Object Toolkit including Multiple Propagators, Initial Orbit Determination, and Maneuver Calculations.",
   "exports": {
@@ -105,6 +105,7 @@
     "auto-changelog": "^2.5.0",
     "conventional-changelog-conventionalcommits": "^10.2.1",
     "eslint": "^10.8.0",
+    "fast-check": "^4.11.0",
     "husky": "^9.1.7",
     "madge": "^8.0.0",
     "satellite.js": "^7.0.1",

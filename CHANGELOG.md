@@ -3,13 +3,47 @@
 This is an automatic changelog that automatically records all changes made to the project. Generated from Git commit
 messages, it details updates like bug fixes and new features, providing a clear history of the project's development.
 
+#### [v8.3.1](https://github.com/thkruz/ootk/compare/v8.3.0...v8.3.1)
+
+- chore(gates): add quality gates, mutation runner and property tests [`#69`](https://github.com/thkruz/ootk/pull/69)
+- fix(iod): Gooding long-way convergence and load-sensitive tests [`#72`](https://github.com/thkruz/ootk/pull/72)
+- test: mutation follow-ups and ts-expect-error cleanup [`#71`](https://github.com/thkruz/ootk/pull/71)
+- test: mutation-testing campaign and 11 defect fixes [`#70`](https://github.com/thkruz/ootk/pull/70)
+- test(integration): raise the integration suite test limit to 30 s [`#67`](https://github.com/thkruz/ootk/pull/67)
+- Increase 28-day accuracy test timeout to 120 seconds [`#66`](https://github.com/thkruz/ootk/pull/66)
+- test(propagator): raise the 28-day accuracy test limit to 120 s [`#65`](https://github.com/thkruz/ootk/pull/65)
+- chore(gates): :fire: remove ported mutation runner, OOTK uses Stryker [`1165b8c`](https://github.com/thkruz/ootk/commit/1165b8cdf4cac2bf2f3be8444a8073fd99068710)
+- chore(gates): :twisted_rightwards_arrows: merge origin/develop [`2498269`](https://github.com/thkruz/ootk/commit/24982695e6579e9135a72f1cd3644a65b78b627a)
+- test: :white_check_mark: add mutation-hardening tests across all modules [`63ef3e6`](https://github.com/thkruz/ootk/commit/63ef3e67aaa8ee7529846c317ba787785a61a3ef)
+- chore(gates): add code quality gates and fast-check property tests [`f3bbcb1`](https://github.com/thkruz/ootk/commit/f3bbcb1ec7c9a33d7c5cbad9d7d0c94c9ab05959)
+- test: :white_check_mark: mutation follow-ups for conjunction, breakup, scheduling and Gooding IOD; drop ts-expect-error [`bd90135`](https://github.com/thkruz/ootk/commit/bd901356bc763a13b619edc710dd9d3200537261)
+- chore(gates): :wrench: port the mutation runner and restore the mutate branch in run.ts [`adc4403`](https://github.com/thkruz/ootk/commit/adc4403b8ec096ca81e58b76273ac04519064022)
+- chore(gates): :wrench: port mutant generation, test map and coverage map libs from keeptrack-space [`d030415`](https://github.com/thkruz/ootk/commit/d030415bc201ac0cd89064f65f119e4886792a3b)
+- fix(iod): :bug: fix Gooding long-way convergence, degenerate geometry, and load-sensitive tests [`2ad227a`](https://github.com/thkruz/ootk/commit/2ad227a468a481b8fa6e92cbf83257d6f3fe46d0)
+- fix: :bug: fix 11 defects found by mutation testing [`9fb9ead`](https://github.com/thkruz/ootk/commit/9fb9eadc6fe69bec79fcb8c30c6db5d1ce539882)
+- test(time): :white_check_mark: add Stryker mutation testing and harden EpochGPS validation [`6432c8b`](https://github.com/thkruz/ootk/commit/6432c8b58e10cfad73860df983485831eeadd0f8)
+- test(exports): :white_check_mark: add mutation test for the public export surface [`05230a1`](https://github.com/thkruz/ootk/commit/05230a168b5a8025dc001818983858a302e1ec62)
+- docs(gates): :memo: document mutate usage and lineage [`6ab5f2e`](https://github.com/thkruz/ootk/commit/6ab5f2e3e409a0d82cc40b50cb1c6cfacfa6a937)
+- test(props): pin deep-space radius counterexample; random radius property covers near-Earth [`80bb385`](https://github.com/thkruz/ootk/commit/80bb38503eea2122cb3ff299400e4cee30cb829a)
+- build(deps): :lock: keep the security overrides on their current major versions [`b62a24e`](https://github.com/thkruz/ootk/commit/b62a24e260250ee29db06485a2ddfddbffe97d36)
+- build(deps): :lock: override cross-spawn, minimatch, qs and semver to patched versions [`6963fc9`](https://github.com/thkruz/ootk/commit/6963fc93ca0ad7f279e010c0786e33f7e7e15d99)
+- test(integration): raise the integration suite test limit from 5 s to 30 s [`83d91b9`](https://github.com/thkruz/ootk/commit/83d91b9374d2440e63dc505be51a35c6c29b6ec8)
+- test(iod): :white_check_mark: drop the Gooding noise case that sits on the convergence edge [`da74c69`](https://github.com/thkruz/ootk/commit/da74c6920685449ac6a2c5ae1dd9201f07b15c05)
+- test(propagator): :white_check_mark: raise the accuracy summary test limit from 30 s to 120 s [`0d868e1`](https://github.com/thkruz/ootk/commit/0d868e128d66d312ee0e196de1596c1a9eb81b71)
+- test(propagator): raise the 28-day accuracy test limit from 30 s to 120 s [`05e346e`](https://github.com/thkruz/ootk/commit/05e346ee0b038db14ee74bfc33f6aefc1d539e4f)
+- chore(gates): drop unused imports in changed.ts [`c53cad7`](https://github.com/thkruz/ootk/commit/c53cad7e55fe9280c8ef075d7295cc7d4afdf951)
+- style(gates): fix lint in property tests [`a3d6ce2`](https://github.com/thkruz/ootk/commit/a3d6ce24d3f8efacfa50739d62562425b85b5f69)
+
 #### [v8.3.0](https://github.com/thkruz/ootk/compare/v8.2.0...v8.3.0)
+
+> 26 November 2026 
 
 - Merge pull request #63 from thkruz/feat/wgs84-ellipsoid [`#64`](https://github.com/thkruz/ootk/pull/64)
 - feat(body): WGS84 ellipsoid helpers and ellipsoid-based eclipse, occlusion and altitudes [`#63`](https://github.com/thkruz/ootk/pull/63)
 - feat(body): :sparkles: add WGS84 ellipsoid helpers, WGS84 constants and llaRad2eci; deprecate spherical lla2eci [`a12a802`](https://github.com/thkruz/ootk/commit/a12a80267be7477f1b07c8119bc2ce1e3d3563fb)
 - fix(body): :bug: use the WGS84 ellipsoid for eclipse and link occlusion and one reference radius for altitudes [`14c5336`](https://github.com/thkruz/ootk/commit/14c5336011e533e7cf55781f85b44fe6937e47b6)
 - fix(body): :bug: use WGS84_A and WGS84_B for the SunBody scaled-space stretch and apparent radius [`38bd70e`](https://github.com/thkruz/ootk/commit/38bd70e59dc1c37688fd5c9a6885d24ed7d7c39f)
+- chore(release): :wrench: 8.3.0 [skip ci] [`3d35273`](https://github.com/thkruz/ootk/commit/3d35273baf4ccc7ae4ca1b0ec9469397539aed3e)
 - test(exports): :white_check_mark: update public API snapshot for the WGS84 ellipsoid exports [`50b350a`](https://github.com/thkruz/ootk/commit/50b350a105781e9e8f5229806e85a884ae22a542)
 
 #### [v8.2.0](https://github.com/thkruz/ootk/compare/v8.1.0...v8.2.0)
