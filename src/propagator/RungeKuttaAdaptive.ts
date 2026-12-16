@@ -209,6 +209,10 @@ export abstract class RungeKuttaAdaptive extends Propagator {
    * floor and the error still exceeds the tolerance, for example a discontinuous force).
    */
   propagate(epoch: EpochUTC): J2000 {
+    if (!Number.isFinite(epoch.posix)) {
+      throw new ValidationError('Target epoch must be finite', 'epoch', epoch.posix);
+    }
+
     let delta = epoch.difference(this._cacheState.epoch);
     let consecutiveFailures = 0;
     const maxConsecutiveFailures = 1000;

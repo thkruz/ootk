@@ -365,9 +365,21 @@ export class OemParser {
     let ms = NaN;
 
     if (doy) {
-      ms = Date.UTC(Number(doy[1]), 0, Number(doy[2]), Number(doy[3]), Number(doy[4])) + Number(doy[5]) * 1000;
+      const year = Number(doy[1]);
+      const dayOfYear = Number(doy[2]);
+      const daysInYear = new Date(Date.UTC(year, 2, 0)).getUTCDate() === 29 ? 366 : 365;
+
+      // Seconds up to 60 keep the 23:59:60 leap-second label working
+      if (dayOfYear < 1 || dayOfYear > daysInYear || Number(doy[3]) > 23 || Number(doy[4]) > 59 || Number(doy[5]) >= 61) {
+        throw new ParseError(`OEM epoch field out of range: "${text}"`, 'OEM');
+      }
+      ms = Date.UTC(year, 0, dayOfYear, Number(doy[3]), Number(doy[4])) + Number(doy[5]) * 1000;
     } else if ((/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d*)?)?$/u).test(trimmed)) {
-      ms = EpochUTC.fromDateTimeString(trimmed).toDateTime().getTime();
+      try {
+        ms = EpochUTC.fromDateTimeString(trimmed).toDateTime().getTime();
+      } catch {
+        throw new ParseError(`OEM epoch field out of range: "${text}"`, 'OEM');
+      }
     }
 
     if (!Number.isFinite(ms)) {

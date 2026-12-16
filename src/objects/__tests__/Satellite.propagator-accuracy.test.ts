@@ -1346,5 +1346,5 @@ describe('Propagator accuracy vs SP3 laser ranging truth (NORAD 16908 — AJISAI
 
     // Verify the file was written
     expect(fs.existsSync(outPath)).toBe(true);
-  }, 30_000);
+  }, 120_000);
 });

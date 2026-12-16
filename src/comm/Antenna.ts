@@ -145,8 +145,13 @@ export class Antenna {
     const halfPowerAngle = this.beamwidth / 2;
     const normalizedAngle = offAxisAngleDegrees / halfPowerAngle;
     const mainLobeLoss = -3 * normalizedAngle ** 2;
+
     // Sidelobe floor: effective gain >= -10 dBi
-    const floorLoss = Math.min(0, -10 - this.gain);
+    // A gain already at or below the floor has no sidelobe floor to apply: the main-lobe roll-off stands.
+    if (this.gain <= -10) {
+      return mainLobeLoss as Decibels;
+    }
+    const floorLoss = -10 - this.gain;
 
     return Math.max(mainLobeLoss, floorLoss) as Decibels;
   }
