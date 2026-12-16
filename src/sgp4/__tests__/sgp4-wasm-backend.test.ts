@@ -1,5 +1,6 @@
 import { Sgp4, Sgp4GravConstants } from '../sgp4';
 import { Sgp4OpsMode } from '../../enums/Sgp4OpsMode';
+import { Sgp4ErrorCode } from '../sgp4-error';
 import { Sgp4Wasm } from '../../external/Sgp4Wasm';
 import { Sgp4WasmBackendLike, WasmTaggedSatrec } from '../sgp4-wasm-backend';
 import { ISS_TLE_2020, ISS_TLE_2024, SGP4_ARTIFACTS_PRESENT } from '../../external/__tests__/wasmTestUtils';
@@ -119,6 +120,35 @@ describe('Sgp4 wasm backend hook', () => {
     // Marked failed: no repeated add attempts
     Sgp4.propagate(satrec, 60);
     expect(satrec.wasmSatKey).toBe(-1n);
+  });
+
+  it('fails, never falls back to TS, for an SGP4-XP TLE the backend rejects', () => {
+    const stub = makeStubBackend({
+      addSat: () => {
+        throw new Error('rejected');
+      },
+    });
+
+    Sgp4.useWasmBackend(stub);
+
+    const satrec = Sgp4.createSatrec(ISS_TLE_2024.line1, ISS_TLE_2024.line2) as WasmTaggedSatrec;
+
+    satrec.wasmTleLine1 = `${ISS_TLE_2024.line1.slice(0, 62)}4${ISS_TLE_2024.line1.slice(63)}`;
+    const pv = Sgp4.propagate(satrec, 10);
+
+    expect(pv.position).toBe(false);
+    expect(pv.velocity).toBe(false);
+    expect(satrec.error).toBe(Sgp4ErrorCode.WASM_PROPAGATION_FAILED);
+    expect(satrec.t).toBe(10);
+  });
+
+  it('fails for an SGP4-XP TLE when no wasm backend is active', () => {
+    const satrec = Sgp4.createSatrec(ISS_TLE_2024.line1, ISS_TLE_2024.line2) as WasmTaggedSatrec;
+
+    satrec.wasmTleLine1 = `${ISS_TLE_2024.line1.slice(0, 62)}4${ISS_TLE_2024.line1.slice(63)}`;
+
+    expect(Sgp4.propagate(satrec, 0).position).toBe(false);
+    expect(satrec.error).toBe(Sgp4ErrorCode.WASM_PROPAGATION_FAILED);
   });
 
   it('falls back to TS for satrecs without TLE lines (e.g. OMM)', () => {
