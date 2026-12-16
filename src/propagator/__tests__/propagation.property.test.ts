@@ -127,6 +127,9 @@ describe('SGP4 propagation (properties)', () => {
    * tsince = 0.6 s differ by 36 m more than v * dt: every position at tsince > 0 sits on a line shifted by about -36 m
    * in y relative to tsince <= 0. satellite.js 7.1 on the same TLE is smooth (y 4.7389, 7.8108, 10.8827 at 0, 1, 2 s;
    * ootk gives 4.7389, 7.7743, 10.8462), so ootk's SDP4 resonance path differs from the reference. Cause not located.
+   * Python sgp4 2.27 (WGS72) is also smooth: y = 4.738757, 4.738941, 4.739126, 4.923255 km at tsince = -1e-6, 0, +1e-6, +1e-3 min.
+   * ootk gives 4.738757, 4.738941, 4.702625, 4.886754 km: the jump of about -0.0364 km in y (and about +4e-6 km in x) appears
+   * at the first positive tsince, so it is an ootk bug, not an SGP4 singularity. Not fixed in the quality-gates change.
    * Kept as it.fails so a fix flips it.
    */
   it.fails('position is continuous across the epoch for a 1 rev/day zero-inclination TLE', () => {
