@@ -41,3 +41,7 @@ src/external/Sgp4Prop.js
 src/external/Sgp4Prop.wasm
 src/external/Sgp4Prop.xp.js
 src/external/Sgp4Prop.xp.wasm
+
+# Stryker mutation testing
+.stryker-tmp/
+reports/mutation/
