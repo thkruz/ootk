@@ -27,6 +27,7 @@ import { Matrix } from '../operations/Matrix';
 import { EpochUTC } from '../time/EpochUTC';
 import type { Kilometers, KilometersPerSecond } from '../types/types';
 import { Vector3D } from '../operations/Vector3D';
+import { parseStrictFloat } from './strictNumber';
 import type {
   CdmHeader,
   CdmObjectData,
@@ -470,6 +471,12 @@ export class CdmParser {
       throw new ParseError(`Missing required state vector fields for ${objectId}`, 'CDM');
     }
 
+    for (const [name, text] of [['X', x], ['Y', y], ['Z', z], ['X_DOT', xDot], ['Y_DOT', yDot], ['Z_DOT', zDot]] as const) {
+      if (Number.isNaN(parseStrictFloat(text))) {
+        throw new ParseError(`Invalid numeric value for ${prefix}${name}: ${text}`, 'CDM');
+      }
+    }
+
     return {
       OBJECT: objectId,
       X: CdmParser.parseScaled_(kv, `${prefix}X`, 'km') as Kilometers,
@@ -605,7 +612,7 @@ export class CdmParser {
       return undefined;
     }
 
-    const parsed = parseFloat(value);
+    const parsed = parseStrictFloat(value);
 
     return isNaN(parsed) ? undefined : parsed;
   }

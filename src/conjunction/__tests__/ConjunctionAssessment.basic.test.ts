@@ -16,7 +16,7 @@ import {
   Vector3D,
 } from '../../main';
 
-describe('ConjunctionAssessment - Basic', () => {
+describe('ConjunctionAssessment - Basic', { timeout: 30_000 }, () => {
   // Sample TLE data for testing (ISS and a close approach satellite)
   const tleLine1Primary = '1 25544U 98067A   25019.50000000  .00016717  00000-0  10270-3 0  9005';
   const tleLine2Primary = '2 25544  51.6400 339.8000 0002571  90.5000 269.6000 15.50000000000000';

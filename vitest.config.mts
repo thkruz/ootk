@@ -21,6 +21,7 @@ export default defineConfig({
       '**/__tests__/**/*.spec.ts',
     ],
     exclude: [
+      '**/.stryker-tmp/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/test/integration/**',

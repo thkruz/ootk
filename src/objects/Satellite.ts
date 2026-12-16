@@ -612,16 +612,15 @@ export class Satellite extends SpaceObject {
   // ==================== Static Validation ====================
 
   /**
-   * Checks if the given SatelliteRecord object is valid by checking if its properties are all numbers.
+   * Checks that the SatelliteRecord fields SGP4 initialisation sets (a, alta, mo, ecco, no) are not NaN.
+   * am and em are never populated by Sgp4.createSatrec (the sgp4fix that sets them is commented out), so they are not checked.
    * @param satrec - The SatelliteRecord object to check.
    * @returns True if the SatelliteRecord object is valid, false otherwise.
    */
   static isValidSatrec(satrec: SatelliteRecord): boolean {
     if (
       isNaN(satrec.a) ||
-      isNaN(satrec.am) ||
       isNaN(satrec.alta) ||
-      isNaN(satrec.em) ||
       isNaN(satrec.mo) ||
       isNaN(satrec.ecco) ||
       isNaN(satrec.no)

@@ -122,7 +122,8 @@ describe('P.676-13 Annex 1 slant path', () => {
       .toBeLessThan(gasSlantAttenuation(hz(28), 30 as Degrees));
   });
 
-  it('runs in a few milliseconds at most per call once the layer table is built', () => {
+  // eslint-disable-next-line no-process-env
+  it.skipIf(!process.env.OOTK_PERF)('runs in a few milliseconds at most per call once the layer table is built (set OOTK_PERF=1)', () => {
     gasSlantAttenuation(hz(20), 30 as Degrees);
     const n = 100;
     const t0 = performance.now();

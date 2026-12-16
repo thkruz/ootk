@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "plugins": [
+    "@stryker-mutator/vitest-runner"
+  ],
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.config.mts"
+  },
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/__tests__/**",
+    "!src/**/*.d.ts",
+    "!src/external/**",
+    "!src/fetch/**"
+  ],
+  "ignorePatterns": [
+    "*.log",
+    ".claude",
+    "PROJECT_STATE.md",
+    "dist",
+    "coverage",
+    "reports",
+    "docs",
+    "test/sgp4/full-catalog",
+    ".dev.vars",
+    "src/external/*.wasm",
+    "src/external/Sgp4Prop*.js"
+  ],
+  "symlinkNodeModules": false,
+  "concurrency": 2,
+  "coverageAnalysis": "perTest",
+  "reporters": [
+    "progress",
+    "clear-text",
+    "html",
+    "json"
+  ]
+}

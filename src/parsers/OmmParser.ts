@@ -16,6 +16,7 @@
  */
 
 import { ParseError } from '../errors';
+import { parseStrictFloat } from './strictNumber';
 import type { OmmDataFormat } from '../interfaces/OmmFormat';
 import type {
   OmmCovarianceMatrix,
@@ -619,7 +620,7 @@ export class OmmParser {
       throw new ParseError(`Missing required ${key} field`, 'OMM');
     }
 
-    const parsed = parseFloat(value);
+    const parsed = parseStrictFloat(value);
 
     if (isNaN(parsed)) {
       throw new ParseError(`Invalid numeric value for ${key}: ${value}`, 'OMM');
@@ -638,7 +639,7 @@ export class OmmParser {
       return undefined;
     }
 
-    const parsed = parseFloat(value);
+    const parsed = parseStrictFloat(value);
 
     return isNaN(parsed) ? undefined : parsed;
   }

@@ -76,7 +76,11 @@
       "@vue/server-renderer@<3.5.42": ">=3.5.42",
       "handlebars@<4.7.10": ">=4.7.10",
       "vite@>=7.0.0 <7.3.7": "^7.3.7",
-      "minimatch@>=7.0.0 <11.0.1": ">=11.0.1"
+      "minimatch@>=7.0.0 <11.0.1": "^11.0.8",
+      "minimatch@>=11.0.1 <11.0.8": "^11.0.8",
+      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
+      "qs@<6.16.1": "^6.16.1",
+      "semver@>=7.0.0 <7.8.6": "^7.8.6"
     },
     "ignoredBuiltDependencies": [
       "esbuild"
@@ -91,6 +95,8 @@
     "@eslint/js": "^10.0.1",
     "@semantic-release/exec": "^7.1.0",
     "@semantic-release/git": "^10.0.1",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "26.1.1",
     "@typescript-eslint/eslint-plugin": "^8.48.0",
     "@typescript-eslint/parser": "^8.48.0",

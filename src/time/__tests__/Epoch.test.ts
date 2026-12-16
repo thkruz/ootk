@@ -123,7 +123,10 @@ describe('Epoch', () => {
 
   // Test NaN posix timestamp
   it('should throw an error for NaN POSIX timestamp', () => {
-    expect(() => new Epoch(NaN as Seconds)).toThrow('Epoch posix time must be a valid number');
+    expect(() => new Epoch(NaN as Seconds)).toThrow(expect.objectContaining({
+      message: 'Epoch posix time must be a valid number',
+      field: 'posix',
+    }));
   });
 
   // Test equals with same epoch
@@ -161,12 +164,24 @@ describe('Epoch', () => {
     expect(epoch.toEpochYearAndDay()).toMatchSnapshot();
   });
 
-  // Test century year that is not a leap year
-  it('should handle non-leap century year', () => {
-    const posix = 951782400 as Seconds; // 2000-02-29 (leap year - divisible by 400)
-    const epoch = new Epoch(posix);
+  it.each([
+    [1900, '060.00000000'],
+    [2000, '061.00000000'],
+    [2024, '061.00000000'],
+    [2100, '060.00000000'],
+  ] as const)('counts leap days through March 1 of %i', (year, expected) => {
+    const epoch = new Epoch(Date.UTC(year, 2, 1) / 1000 as Seconds);
 
-    expect(epoch.toEpochYearAndDay()).toMatchSnapshot();
+    expect(epoch.toEpochYearAndDay().epochDay).toBe(expected);
+  });
+
+  it('distinguishes equal instants from strictly later instants', () => {
+    const epoch = new Epoch(0 as Seconds);
+    const earlier = new Epoch(-1 as Seconds);
+
+    expect(epoch.operatorLessThan(new Epoch(0 as Seconds))).toBe(false);
+    expect(epoch.operatorGreaterThan(earlier)).toBe(true);
+    expect(epoch.operatorLessThanOrEqual(earlier)).toBe(false);
   });
 
   // Test zero posix timestamp
@@ -209,14 +224,11 @@ describe('Epoch', () => {
     expect(epoch.toEpochYearAndDay()).toMatchSnapshot();
   });
 
-  // Test toEpochYearAndDay with time of day calculations
-  it('should include time of day in epoch day calculation', () => {
-    const posix = 1614556800 as Seconds; // Contains hours and minutes
-    const epoch = new Epoch(posix);
-    const result = epoch.toEpochYearAndDay();
+  it('includes hours, minutes, seconds and milliseconds in the fractional day', () => {
+    const epoch = new Epoch(Date.UTC(2024, 0, 1, 1, 2, 3, 456) / 1000 as Seconds);
 
-    expect(result.epochDay.length).toEqual(12);
-    expect(result.epochDay).toContain('.');
+    // 3723.456 seconds after midnight, rounded to eight decimal places.
+    expect(epoch.toEpochYearAndDay()).toEqual({ epochYr: '24', epochDay: '001.04309556' });
   });
 
   // Test difference with positive result
