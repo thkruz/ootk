@@ -1,5 +1,6 @@
 export { BatchLeastSquaresOD } from './BatchLeastSquaresOD';
 export { BatchLeastSquaresResult } from './BatchLeastSquaresResult';
+export { GaussIOD } from './GaussIOD';
 export { GibbsIOD } from './GibbsIOD';
 export { GoodingIOD } from './GoodingIOD';
 export { HerrickGibbsIOD } from './HerrickGibbsIOD';
