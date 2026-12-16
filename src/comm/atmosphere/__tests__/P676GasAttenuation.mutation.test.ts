@@ -85,24 +85,20 @@ describe('P.676-13 slant path validation', () => {
 
     expect(el.message).toBe('Elevation must be between 0 and 90 degrees');
     expect(el.field).toBe('elevation');
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const st = thrown(() => gasSlantAttenuation(hz(20), 30 as Degrees, { stationAltitude: 100 }));
+    const st = thrown(() => gasSlantAttenuation(hz(20), 30 as Degrees, { stationAltitude: 100 as Kilometers }));
 
     expect(st.message).toBe('Station altitude must be at least 0 and below 100 km');
     expect(st.field).toBe('stationAltitude');
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const top = thrown(() => gasSlantAttenuation(hz(20), 30 as Degrees, { stationAltitude: 5, topAltitude: 5 }));
+    const top = thrown(() => gasSlantAttenuation(hz(20), 30 as Degrees, { stationAltitude: 5 as Kilometers, topAltitude: 5 as Kilometers }));
 
     expect(top.message).toBe('Top altitude must be above the station and at most 100 km');
     expect(top.field).toBe('topAltitude');
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(() => gasSlantAttenuation(hz(20), 30 as Degrees, { topAltitude: 100.5 })).toThrow(ValidationError);
+    expect(() => gasSlantAttenuation(hz(20), 30 as Degrees, { topAltitude: 100.5 as Kilometers })).toThrow(ValidationError);
     expect(() => gasSlantAttenuation(hz(20), -1 as Degrees)).toThrow(ValidationError);
   });
 
   it('accepts a zenith path and a path ending exactly at 100 km', () => {
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(gasSlantAttenuation(hz(20), 90 as Degrees, { topAltitude: 100 })).toBeGreaterThan(0);
+    expect(gasSlantAttenuation(hz(20), 90 as Degrees, { topAltitude: 100 as Kilometers })).toBeGreaterThan(0);
   });
 });
 

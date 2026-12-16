@@ -1,4 +1,4 @@
-import { ClassicalElements, DEG2RAD, Degrees, Kilometers, Radians } from '@src/main';
+import { ClassicalElements, DEG2RAD, Degrees, Kilometers, Radians, Seconds } from '@src/main';
 import { GroundStation } from '../../objects/GroundStation';
 import { RadecTopocentric } from '@src/observation';
 import { ObservationOptical } from '@src/observation/ObservationOptical';
@@ -21,8 +21,7 @@ const truth = new KeplerPropagator(new ClassicalElements({
 const sensor = new GroundStation({ lat: 41.75 as Degrees, lon: -70.54 as Degrees, alt: 0.1 as Kilometers });
 
 const obsAt = (minutes: number): ObservationOptical => {
-  // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-  const t = new EpochUTC(t0.posix + minutes * 60);
+  const t = new EpochUTC((t0.posix + minutes * 60) as Seconds);
   const site = sensor.toJ2000(t.toDateTime());
 
   return new ObservationOptical(site, RadecTopocentric.fromStateVector(truth.propagate(t), site));

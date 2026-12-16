@@ -144,8 +144,7 @@ describe('VisualizationHelpers mutation coverage', () => {
           expect(Math.acos(dirOf(p.az, p.el).dot(bore)) / DEG).toBeCloseTo(15, 5);
         });
         // The 12 points are distinct and span a full circle: their mean direction is the boresight
-        // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-        const mean = pts.reduce((acc, p) => acc.add(dirOf(p.az, p.el)), new Vector3D(0, 0, 0)).scale(1 / 12);
+        const mean = pts.reduce((acc, p) => acc.add(dirOf(p.az, p.el)), new Vector3D<number>(0, 0, 0)).scale(1 / 12);
 
         expect(mean.dot(bore)).toBeCloseTo(Math.cos(15 * DEG), 5);
         expect(mean.magnitude()).toBeCloseTo(Math.cos(15 * DEG), 5);

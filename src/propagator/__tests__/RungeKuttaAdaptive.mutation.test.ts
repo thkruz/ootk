@@ -143,8 +143,7 @@ describe.each(cases)('%s mutation kills', (_name, Cls) => {
   it('rejects non-finite target epochs with a ValidationError', () => {
     const p = make();
 
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(() => p.propagate(new EpochUTC(Number.NaN))).toThrow();
+    expect(() => p.propagate(new EpochUTC(Number.NaN as Seconds))).toThrow();
   });
 
   describe('maneuvers and ephemeris', () => {
@@ -301,8 +300,7 @@ describe.each([
   });
 
   it('rejects a start state with a non-finite epoch', () => {
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const bad = new J2000(new EpochUTC(Number.POSITIVE_INFINITY), circular().position, circular().velocity);
+    const bad = new J2000(new EpochUTC(Number.POSITIVE_INFINITY as Seconds), circular().position, circular().velocity);
     const p = new Cls(bad, new ForceModel().setGravity(mu), 1e-9);
 
     expect(() => p.propagate(t0)).toThrow(ValidationError);

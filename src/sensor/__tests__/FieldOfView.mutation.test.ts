@@ -4,11 +4,12 @@ import { ValidationError } from '../../errors';
 import { Vector3D } from '../../operations/Vector3D';
 import type { Degrees, Kilometers, Radians } from '../../types/types';
 import {
-  FieldOfView, type FieldOfViewParams, maskMinElevation, MAX_INTERPOLATED_MASK_EL, MAX_INTERPOLATED_MASK_VERTICES,
+  type ElevationMask, FieldOfView, type FieldOfViewParams, maskMinElevation, MAX_INTERPOLATED_MASK_EL, MAX_INTERPOLATED_MASK_VERTICES,
   MIN_INTERPOLATED_MASK_VERTICES, sortElevationMasks,
 } from '../FieldOfView';
 
 const deg = (n: number) => n as Degrees;
+const em = (startAz: number, stopAz: number, minEl: number): ElevationMask => ({ startAz: deg(startAz), stopAz: deg(stopAz), minEl: deg(minEl) });
 const km = (n: number) => n as Kilometers;
 const base = (over: Partial<FieldOfViewParams> = {}): FieldOfViewParams => ({ halfAngle: deg(10), minRange: km(0), maxRange: km(1000), ...over });
 const rae = (az: number, el: number, rng = 500) => ({ az: deg(az), el: deg(el), rng: km(rng) });
@@ -32,8 +33,7 @@ describe('FieldOfView constants', () => {
 
 describe('sortElevationMasks', () => {
   it('sorts ascending by startAz without mutating its input', () => {
-    const input = [{ startAz: 200, stopAz: 0, minEl: 1 }, { startAz: 10, stopAz: 0, minEl: 2 }, { startAz: 100, stopAz: 0, minEl: 3 }];
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
+    const input = [em(200, 0, 1), em(10, 0, 2), em(100, 0, 3)];
     const out = sortElevationMasks(input);
 
     expect(out.map((m) => m.startAz)).toEqual([10, 100, 200]);
@@ -42,8 +42,7 @@ describe('sortElevationMasks', () => {
 });
 
 describe('maskMinElevation step mode', () => {
-  const masks = [{ startAz: 30, stopAz: 60, minEl: 15 }, { startAz: 50, stopAz: 90, minEl: 20 }, { startAz: 350, stopAz: 10, minEl: 12 }];
-  // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
+  const masks = [em(30, 60, 15), em(50, 90, 20), em(350, 10, 12)];
   const at = (az: number, floor = 5) => maskMinElevation(masks, az, false, floor);
 
   it('empty list returns the floor', () => {
@@ -81,8 +80,7 @@ describe('maskMinElevation step mode', () => {
 });
 
 describe('maskMinElevation interpolated mode', () => {
-  // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-  const v = sortElevationMasks([{ startAz: 180, stopAz: 0, minEl: 30 }, { startAz: 0, stopAz: 0, minEl: 10 }]);
+  const v = sortElevationMasks([em(180, 0, 30), em(0, 0, 10)]);
   const at = (az: number, floor = 0) => maskMinElevation(v, az, true, floor);
 
   it('linear between vertices and wrapping through north', () => {
@@ -105,17 +103,12 @@ describe('maskMinElevation interpolated mode', () => {
     expect(at(180, 12)).toBe(30);
   });
   it('three vertices pick the right neighbours', () => {
-    const m = [{ startAz: 0, stopAz: 0, minEl: 0 }, { startAz: 100, stopAz: 0, minEl: 50 }, { startAz: 200, stopAz: 0, minEl: 10 }];
+    const m = [em(0, 0, 0), em(100, 0, 50), em(200, 0, 10)];
 
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(maskMinElevation(m, 50, true, 0)).toBeCloseTo(25, 12);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(maskMinElevation(m, 100, true, 0)).toBe(50);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(maskMinElevation(m, 150, true, 0)).toBeCloseTo(30, 12);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(maskMinElevation(m, 280, true, 0)).toBeCloseTo(10 - (10 * 80) / 160, 12);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(maskMinElevation(m, 99.5, true, 0)).toBeCloseTo(49.75, 12);
   });
 });
@@ -136,14 +129,12 @@ describe('FieldOfView construction', () => {
   });
 
   it('copies masks so later caller mutation has no effect; interpolated masks are sorted', () => {
-    const masks = [{ startAz: 200, stopAz: 250, minEl: 5 }, { startAz: 10, stopAz: 20, minEl: 6 }];
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
+    const masks = [em(200, 250, 5), em(10, 20, 6)];
     const step = new FieldOfView(base({ elevationMasks: masks }));
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     const interp = new FieldOfView(base({ elevationMasks: masks, interpolate: true }));
 
-    masks[0].minEl = 80;
-    expect(step.elevationMasks[0]).toEqual({ startAz: 200, stopAz: 250, minEl: 5 });
+    masks[0].minEl = deg(80);
+    expect(step.elevationMasks[0]).toEqual(em(200, 250, 5));
     expect(step.elevationMasks[0]).not.toBe(masks[0]);
     expect(interp.elevationMasks.map((m) => m.startAz)).toEqual([10, 200]);
     expect(interp.interpolateMask).toBe(true);
@@ -166,12 +157,12 @@ describe('FieldOfView construction', () => {
     [{ minRange: km(5), maxRange: km(4) }, 'Minimum range cannot exceed maximum range', 'minRange', { min: 5, max: 4 }],
     [{ minElevation: deg(-91) }, 'Minimum elevation must be between -90 and 90 degrees', 'minElevation', -91],
     [{ minElevation: deg(91) }, 'Minimum elevation must be between -90 and 90 degrees', 'minElevation', 91],
-    [{ elevationMasks: [{ startAz: -1, stopAz: 5, minEl: 1 }] }, 'Elevation mask start azimuth must be between 0 and 360', 'elevationMasks.startAz', -1],
-    [{ elevationMasks: [{ startAz: 360, stopAz: 5, minEl: 1 }] }, 'Elevation mask start azimuth must be between 0 and 360', 'elevationMasks.startAz', 360],
-    [{ elevationMasks: [{ startAz: 1, stopAz: -1, minEl: 1 }] }, 'Elevation mask stop azimuth must be between 0 and 360', 'elevationMasks.stopAz', -1],
-    [{ elevationMasks: [{ startAz: 1, stopAz: 360, minEl: 1 }] }, 'Elevation mask stop azimuth must be between 0 and 360', 'elevationMasks.stopAz', 360],
-    [{ elevationMasks: [{ startAz: 1, stopAz: 5, minEl: -91 }] }, 'Elevation mask minimum elevation must be between -90 and 90', 'elevationMasks.minEl', -91],
-    [{ elevationMasks: [{ startAz: 1, stopAz: 5, minEl: 91 }] }, 'Elevation mask minimum elevation must be between -90 and 90', 'elevationMasks.minEl', 91],
+    [{ elevationMasks: [em(-1, 5, 1)] }, 'Elevation mask start azimuth must be between 0 and 360', 'elevationMasks.startAz', -1],
+    [{ elevationMasks: [em(360, 5, 1)] }, 'Elevation mask start azimuth must be between 0 and 360', 'elevationMasks.startAz', 360],
+    [{ elevationMasks: [em(1, -1, 1)] }, 'Elevation mask stop azimuth must be between 0 and 360', 'elevationMasks.stopAz', -1],
+    [{ elevationMasks: [em(1, 360, 1)] }, 'Elevation mask stop azimuth must be between 0 and 360', 'elevationMasks.stopAz', 360],
+    [{ elevationMasks: [em(1, 5, -91)] }, 'Elevation mask minimum elevation must be between -90 and 90', 'elevationMasks.minEl', -91],
+    [{ elevationMasks: [em(1, 5, 91)] }, 'Elevation mask minimum elevation must be between -90 and 90', 'elevationMasks.minEl', 91],
   ] as [Partial<FieldOfViewParams>, string, string, unknown][])('rejects %j', (over, message, field, value) => {
     const e = failure(() => new FieldOfView(base(over)));
 
@@ -191,13 +182,11 @@ describe('FieldOfView construction', () => {
       minElevation: deg(-90),
     }))).not.toThrow();
     expect(() => new FieldOfView(base({ halfAngle: deg(1e-9), boresightAz: deg(359.999), boresightEl: deg(90), minElevation: deg(90), minRange: km(1000) }))).not.toThrow();
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(() => new FieldOfView(base({ elevationMasks: [{ startAz: 0, stopAz: 359.9, minEl: -90 }, { startAz: 359.9, stopAz: 0, minEl: 90 }] }))).not.toThrow();
+    expect(() => new FieldOfView(base({ elevationMasks: [em(0, 359.9, -90), em(359.9, 0, 90)] }))).not.toThrow();
   });
 
-  const vertex = (az: number, el: number) => ({ startAz: az, stopAz: 0, minEl: el });
-  // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-  const interp = (masks: { startAz: number; stopAz: number; minEl: number }[]) => new FieldOfView(base({ elevationMasks: masks, interpolate: true }));
+  const vertex = (az: number, el: number): ElevationMask => em(az, 0, el);
+  const interp = (masks: ElevationMask[]) => new FieldOfView(base({ elevationMasks: masks, interpolate: true }));
 
   it('interpolated masks need 2 to 72 vertices', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => vertex(i * 4, 1));
@@ -323,8 +312,7 @@ describe('FieldOfView.contains', () => {
 
   it('the horizon mask applies only above the cone and floor, inclusive at the mask edge', () => {
     const f = new FieldOfView(base({
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      halfAngle: deg(90), minElevation: deg(2), elevationMasks: [{ startAz: 90, stopAz: 180, minEl: 20 }],
+      halfAngle: deg(90), minElevation: deg(2), elevationMasks: [em(90, 180, 20)],
     }));
 
     expect(f.contains(rae(100, 19.9))).toBe(false);
@@ -337,8 +325,7 @@ describe('FieldOfView.contains', () => {
 
   it('an interpolated horizon crossing', () => {
     const f = new FieldOfView(base({
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      halfAngle: deg(90), interpolate: true, elevationMasks: [{ startAz: 0, stopAz: 0, minEl: 10 }, { startAz: 180, stopAz: 0, minEl: 30 }],
+      halfAngle: deg(90), interpolate: true, elevationMasks: [em(0, 0, 10), em(180, 0, 30)],
     }));
 
     expect(f.contains(rae(90, 19.9))).toBe(false);
@@ -482,8 +469,7 @@ describe('FieldOfView serialize and toString', () => {
       boresightAz: 10, boresightEl: 20, halfAngle: 10, minorHalfAngle: 5, rollAngle: 15, minRange: 0, maxRange: 1000, minElevation: 3,
       elevationMasks: undefined, interpolate: undefined, shape: FovShape.ELLIPTICAL_CONE, frame: FovFrame.BODY,
     });
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const masked = new FieldOfView(base({ elevationMasks: [{ startAz: 1, stopAz: 2, minEl: 3 }, { startAz: 5, stopAz: 6, minEl: 7 }], interpolate: true }));
+    const masked = new FieldOfView(base({ elevationMasks: [em(1, 2, 3), em(5, 6, 7)], interpolate: true }));
     const s = masked.serialize();
 
     expect(s.interpolate).toBe(true);
@@ -497,11 +483,9 @@ describe('FieldOfView serialize and toString', () => {
       .toBe('[FieldOfView]\n  Boresight: Az 10.0°, El 20.0°\n  Shape: 10.0° × 5.0° ellipse, roll 15.0°\n  Range: 1.3 - 900.0 km\n  Min Elevation: 3.0°');
     expect(new FieldOfView(base()).toString())
       .toBe('[FieldOfView]\n  Boresight: Az 0.0°, El 90.0°\n  Shape: 10.0° cone\n  Range: 0.0 - 1000.0 km\n  Min Elevation: 0.0°');
-    const masks = [{ startAz: 1, stopAz: 2, minEl: 3 }, { startAz: 5, stopAz: 6, minEl: 7 }];
+    const masks = [em(1, 2, 3), em(5, 6, 7)];
 
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(new FieldOfView(base({ elevationMasks: masks })).toString()).toContain('\n  Elevation Masks: 2 defined');
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(new FieldOfView(base({ elevationMasks: masks, interpolate: true })).toString()).toContain('\n  Elevation Masks: 2 interpolated vertices');
   });
 });

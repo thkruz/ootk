@@ -1,4 +1,4 @@
-import { ClassicalElements, EpochUTC, ITRF, J2000, Kilometers, KilometersPerSecond, OrbitRegime, Radians, Vector3D } from '../../main';
+import { ClassicalElements, EpochUTC, ITRF, J2000, Kilometers, KilometersPerSecond, OrbitRegime, Radians, Seconds, Vector3D } from '../../main';
 
 const TAU = 2 * Math.PI;
 const MU = 398600.4415;
@@ -281,8 +281,7 @@ describe('ClassicalElements propagate (mutation)', () => {
     const c0 = make(a, e, 30, 40, 50, 0); // at perigee, M0 = 0
 
     [-3000, -500, 1, 200, 3000, 9000, 40000].forEach((dt) => {
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const out = c0.propagate(epoch.roll(dt));
+      const out = c0.propagate(epoch.roll(dt as Seconds));
       const m = (n * dt) % TAU;
       const ea = solveKepler(m, e);
       const nu = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(ea / 2), Math.sqrt(1 - e) * Math.cos(ea / 2));
@@ -306,12 +305,10 @@ describe('ClassicalElements propagate (mutation)', () => {
     const out = new ClassicalElements({
       epoch, semimajorAxis: a as Kilometers, eccentricity: e, inclination: 0.5 as Radians,
       rightAscension: 1 as Radians, argPerigee: 2 as Radians, trueAnomaly: nu0 as Radians,
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    }).propagate(epoch.roll(dt));
+    }).propagate(epoch.roll(dt as Seconds));
 
     expect(angDiff(out.trueAnomaly, nu)).toBeLessThan(1e-9);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(out.epoch.toString()).toBe(epoch.roll(dt).toString());
+    expect(out.epoch.toString()).toBe(epoch.roll(dt as Seconds).toString());
   });
 });
 
@@ -340,20 +337,17 @@ describe('ClassicalElements J2 nodal precession (mutation)', () => {
   it('normalizedRaan adds rate * dt and wraps into [0, 2pi)', () => {
     const c = make(7500, 0.3, 60, 10, 0, 0);
     const dt = 86400;
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const out = c.normalizedRaan(epoch.roll(dt));
+    const out = c.normalizedRaan(epoch.roll(dt as Seconds));
 
     expect(out).toBeCloseTo(10 * Math.PI / 180 + (-6.892856913210089e-7) * dt, 12);
     // Downward wrap: raan 0.001 rad with a negative rate becomes just below 2pi
     const lowRaan = make(7500, 0.3, 60, 0, 0, 0);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const wrapped = lowRaan.normalizedRaan(epoch.roll(dt));
+    const wrapped = lowRaan.normalizedRaan(epoch.roll(dt as Seconds));
 
     expect(wrapped).toBeCloseTo(TAU - 6.892856913210089e-7 * dt, 12);
     // Upward wrap: retrograde with raan near 2pi
     const retro = make(7500, 0.3, 120, 359.99, 0, 0);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const up = retro.normalizedRaan(epoch.roll(dt));
+    const up = retro.normalizedRaan(epoch.roll(dt as Seconds));
 
     expect(up).toBeGreaterThanOrEqual(0);
     expect(up).toBeLessThan(0.06);
@@ -363,8 +357,7 @@ describe('ClassicalElements J2 nodal precession (mutation)', () => {
   it('normalizedRaan for an earlier epoch moves RAAN the opposite way', () => {
     const c = make(7500, 0.3, 60, 10, 0, 0);
 
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(c.normalizedRaan(epoch.roll(-86400))).toBeCloseTo(10 * Math.PI / 180 + 6.892856913210089e-7 * 86400, 12);
+    expect(c.normalizedRaan(epoch.roll(-86400 as Seconds))).toBeCloseTo(10 * Math.PI / 180 + 6.892856913210089e-7 * 86400, 12);
   });
 });
 
