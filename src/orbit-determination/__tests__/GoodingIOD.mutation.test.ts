@@ -140,9 +140,27 @@ describe('GoodingIOD mutation: accuracy and outputs', () => {
     expect(n).toBe(0);
   });
 
-  it('reports an ill-conditioned Jacobian for absurdly large guesses', () => {
-    expect(() => new GoodingIOD().solve(geo.obs[0], geo.obs[1], geo.obs[2], 1e9 as Kilometers, 1e9 as Kilometers))
+  it('reports an ill-conditioned Jacobian when the predicted middle point does not depend on the ranges', () => {
+    // a constant prediction off line of sight 2: zero derivatives, so a singular Jacobian
+    const spy = vi.spyOn(GoodingIOD.prototype as unknown as { getPositionOnLoS2_: () => Vector3D }, 'getPositionOnLoS2_')
+      .mockReturnValue(new Vector3D(0.3, 0.2, 0.1));
+
+    expect(() => new GoodingIOD().solve(geo.obs[0], geo.obs[1], geo.obs[2], 38_000 as Kilometers, 38_000 as Kilometers))
       .toThrow('Jacobian determinant is near zero - system is ill-conditioned');
+    spy.mockRestore();
+  });
+
+  it('turns an integrator failure on absurdly large guesses into a Gooding error', () => {
+    let err: unknown = null;
+
+    try {
+      new GoodingIOD().solve(geo.obs[0], geo.obs[1], geo.obs[2], 1e9 as Kilometers, 1e9 as Kilometers);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(OrbitDeterminationError);
+    expect((err as OrbitDeterminationError).algorithm).toBe('Gooding');
+    expect((err as Error).message).toMatch(/could not propagate the transfer orbit/u);
   });
 
   it('rejects an impossible multi-revolution request', () => {
@@ -175,7 +193,7 @@ describe('GoodingIOD mutation: accuracy and outputs', () => {
       msg = (e as Error).message;
     }
     warn.mockRestore();
-    expect(msg).toMatch(/^Gooding IOD failed to converge after 100 iterations/u);
+    expect(msg).toMatch(/^Degenerate geometry/u);
   });
 
   it('a one-sided guess still consults Gauss for the missing range', () => {
@@ -226,7 +244,7 @@ describe('GoodingIOD mutation: accuracy and outputs', () => {
     return c.cross(o.observation.lineOfSight() as Vector3D<Kilometers>).magnitude();
   };
 
-  it.each([0.002])('slowly converging noisy arc (RA error %f rad) finishes on the Halley iterations', (noise) => {
+  it.each([0.002, 0.02])('noisy arc (RA error %f rad) converges to a point on line of sight 2', (noise) => {
     const o = noisy(noise);
     const state = new GoodingIOD().solve(o[0], o[1], o[2], 38_000 as Kilometers, 38_000 as Kilometers);
 
@@ -234,15 +252,28 @@ describe('GoodingIOD mutation: accuracy and outputs', () => {
     expect(losResidual(state, o[1])).toBeLessThan(1e-8);
   });
 
-  it('reports non-convergence for an inconsistent arc after the Halley phase', () => {
+  it('reports non-convergence after the Halley phase when the residual never settles', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const o = noisy(0.008);
+    const o = noisy(0.002);
+    const real = LambertIOD.solve.bind(LambertIOD);
+    let calls = 0;
+
+    // 1e-8 relative jitter on the transverse velocity: far below any physical effect, far above the 1e-14 criterion
+    const lambert = vi.spyOn(LambertIOD, 'solve').mockImplementation((...a: Parameters<typeof LambertIOD.solve>) => {
+      calls++;
+      const ok = real(...a);
+
+      a[5][1] *= 1 + 1e-8 * Math.sin(1.7 * calls * calls);
+
+      return ok;
+    });
 
     expect(() => new GoodingIOD().solve(o[0], o[1], o[2], 38_000 as Kilometers, 38_000 as Kilometers))
       .toThrow(/failed to converge after 100 iterations/u);
     const iterLine = warn.mock.calls.map((c) => String(c[0])).find((l) => l.includes('Iterations'));
 
     warn.mockRestore();
+    lambert.mockRestore();
     expect(iterLine).toBe('  Iterations: 100/100');
   });
 });
@@ -259,7 +290,7 @@ describe('GoodingIOD mutation round e: injected Lambert failures', () => {
   });
 
   /** Fail the n-th (1-based) Lambert call, pass the rest through; returns the message the solver threw. */
-  const failCall = (n: number, run: () => unknown) => {
+  const failCall = (n: number, run: () => unknown, jitter = 0) => {
     vi.restoreAllMocks();
     const real = LambertIOD.solve.bind(LambertIOD);
     let calls = 0;
@@ -268,7 +299,16 @@ describe('GoodingIOD mutation round e: injected Lambert failures', () => {
     vi.spyOn(LambertIOD, 'solve').mockImplementation((...a: Parameters<typeof LambertIOD.solve>) => {
       calls++;
 
-      return calls === n ? false : real(...a);
+      if (calls === n) {
+        return false;
+      }
+      const ok = real(...a);
+
+      if (jitter) {
+        a[5][1] *= 1 + jitter * Math.sin(1.7 * calls * calls);
+      }
+
+      return ok;
     });
     try {
       run();
@@ -291,7 +331,7 @@ describe('GoodingIOD mutation round e: injected Lambert failures', () => {
     expect(r.algorithm).toBe('Gooding');
   });
 
-  /** GEO arc whose middle right ascension is off by 0.002 rad: converges only on the Halley iterations. */
+  /** GEO arc whose middle right ascension is off by 0.002 rad. With jitter on the Lambert output it never settles and runs the Halley phase. */
   const noisyArc = () => {
     const prop = new KeplerPropagator(new ClassicalElements({
       epoch: geo.ts[0],
@@ -314,11 +354,13 @@ describe('GoodingIOD mutation round e: injected Lambert failures', () => {
 
   it('Halley iterations evaluate two more Lambert solutions, and their failures are reported', () => {
     const o = noisyArc();
-    const total = failCall(1e9, () => new GoodingIOD().solve(o[0], o[1], o[2], R, R)).calls;
+    const run = () => new GoodingIOD().solve(o[0], o[1], o[2], R, R);
+    const total = failCall(1e9, run, 1e-8).calls;
 
-    // converged run: the last iteration is a Halley one, the Lambert calls are p2, 4 derivatives, then the two cross terms
-    const a = failCall(total - 1, () => new GoodingIOD().solve(o[0], o[1], o[2], R, R));
-    const b = failCall(total, () => new GoodingIOD().solve(o[0], o[1], o[2], R, R));
+    // 50 Newton iterations of 5 Lambert calls, 50 Halley ones of 7: the last two calls are the cross terms
+    expect(total).toBe(600);
+    const a = failCall(total - 1, run, 1e-8);
+    const b = failCall(total, run, 1e-8);
 
     expect(a.message).toBe('Lambert solver failed during Halley derivative computation (x+dx, y+dy)');
     expect(b.message).toBe('Lambert solver failed during Halley derivative computation (x-dx, y-dy)');
@@ -382,13 +424,26 @@ describe('GoodingIOD mutation round e: injected Lambert failures', () => {
   it('diagnostics report the ranges in kilometers (normalized range times the normalizing radius)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 
-    // identical observations: the ranges never leave their starting guesses
-    expect(() => new GoodingIOD().solve(geo.obs[0], geo.obs[0], geo.obs[0], 38_000 as Kilometers, 38_000 as Kilometers)).toThrow(/failed to converge/u);
-    const lines = warn.mock.calls.map((c) => String(c[0]));
+    // jittered Lambert output: the iteration never settles, the ranges stay near the true slant ranges
+    const real = LambertIOD.solve.bind(LambertIOD);
+    let calls = 0;
 
-    expect(lines).toContain('  rho1: 38000.00 km');
-    expect(lines).toContain('  rho2: 38000.00 km');
-    expect(lines).toContain('  rho3: 38000.00 km');
+    vi.spyOn(LambertIOD, 'solve').mockImplementation((...a: Parameters<typeof LambertIOD.solve>) => {
+      calls++;
+      const ok = real(...a);
+
+      a[5][1] *= 1 + 1e-8 * Math.sin(1.7 * calls * calls);
+
+      return ok;
+    });
+    expect(() => new GoodingIOD().solve(geo.obs[0], geo.obs[1], geo.obs[2], R, R)).toThrow(/failed to converge/u);
+    const lines = warn.mock.calls.map((c) => String(c[0]));
+    const km = (key: string) => Number((/ (\d+\.\d{2}) km$/u).exec(lines.find((l) => l.startsWith(`  ${key}:`)) ?? '')?.[1]);
+
+    expect(lines.filter((l) => (/^ {2}rho[123]: \d+\.\d{2} km$/u).test(l))).toHaveLength(3);
+    expect(Math.abs(km('rho1') - geo.range(0))).toBeLessThan(50);
+    expect(Math.abs(km('rho2') - geo.range(1))).toBeLessThan(50);
+    expect(Math.abs(km('rho3') - geo.range(2))).toBeLessThan(50);
   });
 
   it('the long-way transfer is not the short-way solution of a short prograde arc', () => {

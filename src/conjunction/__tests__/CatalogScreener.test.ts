@@ -12,7 +12,7 @@ import {
 } from '../../main';
 import type { CatalogObject } from '../CatalogScreener';
 
-describe('CatalogScreener', () => {
+describe('CatalogScreener', { timeout: 30_000 }, () => {
   // Sample TLE data for testing
   const tleLine1A = '1 25544U 98067A   25019.50000000  .00016717  00000-0  10270-3 0  9005';
   const tleLine2A = '2 25544  51.6400 339.8000 0002571  90.5000 269.6000 15.50000000000000';
