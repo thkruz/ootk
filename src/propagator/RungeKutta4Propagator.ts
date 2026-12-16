@@ -15,6 +15,7 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { ValidationError } from '../errors';
 import { ForceModel } from '../force/ForceModel';
 import { Thrust } from '../force/Thrust';
 import { VerletBlendInterpolator } from '../interpolator/VerletBlendInterpolator';
@@ -149,6 +150,10 @@ export class RungeKutta4Propagator extends Propagator {
   }
 
   propagate(epoch: EpochUTC): J2000 {
+    if (!Number.isFinite(epoch.posix)) {
+      throw new ValidationError('Target epoch must be finite', 'epoch', epoch.posix);
+    }
+
     let delta = epoch.difference(this.cacheState_.epoch);
 
     while (delta !== 0) {

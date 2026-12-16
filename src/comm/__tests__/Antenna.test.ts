@@ -153,3 +153,12 @@ describe('Antenna', () => {
     });
   });
 });
+
+describe('getOffAxisLoss below the sidelobe floor (fix C)', () => {
+  it('applies main-lobe loss when gain is below -10 dBi', () => {
+    const weak = new Antenna({ gain: -20 as Decibels, beamwidth: 2 });
+
+    expect(weak.getOffAxisLoss(1)).toBeCloseTo(-3, 6);
+    expect(weak.getOffAxisLoss(0)).toBeCloseTo(0, 12);
+  });
+});

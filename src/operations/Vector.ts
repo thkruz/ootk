@@ -409,7 +409,13 @@ export class Vector<T extends number = number> {
     const r1Mag2 = this.magnitude() ** 2;
     const r2Mag2 = v.magnitude() ** 2;
     const rDot = this.dot(v);
-    const tMin = (r1Mag2 - rDot) / (r1Mag2 + r2Mag2 - 2.0 * rDot);
+    const denom = r1Mag2 + r2Mag2 - 2.0 * rDot;
+
+    if (denom === 0) {
+      // Identical endpoints: the segment is a single point, which sees itself when outside the body.
+      return r1Mag2 >= radius * radius;
+    }
+    const tMin = (r1Mag2 - rDot) / denom;
     let los = false;
 
     if (tMin < 0 || tMin > 1) {
