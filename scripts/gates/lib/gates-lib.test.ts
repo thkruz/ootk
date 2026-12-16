@@ -54,12 +54,20 @@ declare function over(x: number): void;
 });
 
 describe('changed', () => {
-  const diff = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,2 +1,3 @@', '@@ -10 +12 @@', '@@ -20,3 +0,0 @@', '+++ /dev/null'].join('\n');
+  const diff = ['diff --git a/a.ts b/a.ts', '--- a/a.ts', '+++ b/a.ts', '@@ -1,2 +1,3 @@', '@@ -10 +12 @@', '@@ -20,3 +0,0 @@', '@@ -30,2 +25,0 @@', '+++ /dev/null'].join('\n');
 
-  it('parses new-side hunks and ignores pure deletions', () => {
+  it('parses new-side hunks and marks the lines around pure deletions', () => {
     const m = parseDiff(diff, 'pre/');
 
-    expect(m.get('pre/a.ts')).toEqual([{ start: 1, end: 3 }, { start: 12, end: 12 }]);
+    expect(m.get('pre/a.ts')).toEqual([{ start: 1, end: 3 }, { start: 12, end: 12 }, { start: 1, end: 1 }, { start: 25, end: 26 }]);
+  });
+
+  it('treats a function that only lost lines as changed', () => {
+    const m = parseDiff(diff);
+
+    // Lines 30-31 deleted from a function now spanning 20-28
+    expect(isChangedRange(m, 'a.ts', 20, 28)).toBe(true);
+    expect(isChangedRange(m, 'a.ts', 27, 40)).toBe(false);
   });
 
   it('overlaps ranges', () => {
