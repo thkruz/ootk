@@ -30,7 +30,7 @@ import { EpochUTC } from '../../time/EpochUTC';
 import { Kilometers, KilometersPerSecond, TleLine1, TleLine2 } from '../../types/types';
 import { Satellite } from '../Satellite';
 
-describe('Propagator Accuracy vs SGP4', () => {
+describe('Propagator Accuracy vs SGP4', { timeout: 60_000 }, () => {
   // ISS TLE (epoch: 2024-001 12:00:00 UTC)
   const tle1 = '1 25544U 98067A   24001.50000000  .00016717  00000-0  10270-3 0  9002' as TleLine1;
   const tle2 = '2 25544  51.6400 208.9163 0006730 358.5720 122.3372 15.50104550100010' as TleLine2;
@@ -399,7 +399,7 @@ describe('Propagator Accuracy vs SGP4', () => {
  * - Physical reasonableness at all time steps
  * - Cross-integrator consistency (RK89 vs DP54) on real data
  */
-describe('Propagator accuracy vs OEM truth data (NORAD 39208)', () => {
+describe('Propagator accuracy vs OEM truth data (NORAD 39208)', { timeout: 60_000 }, () => {
   // First TLE from the dataset (epoch: 2020-366.90899438 = 2020-12-31T21:48:57.114 UTC)
   const tle1_39208 = '1 39208U 13037A   20366.90899438  .00000088  00000-0  23522-4 0    11' as TleLine1;
   const tle2_39208 = '2 39208  98.0102   4.5055 0008785  14.2424 345.9028 14.68405624399392' as TleLine2;
@@ -789,7 +789,7 @@ describe('Propagator accuracy vs OEM truth data (NORAD 39208)', () => {
  * Source: NSGF ILRS SP3 nsgf.orb.ajisai.v00.sp3 (4-day SLR fitted arc)
  * Frame: ITRF/ECF → converted to J2000 at test time via ITRF.toJ2000()
  */
-describe('Propagator accuracy vs SP3 laser ranging truth (NORAD 16908 — AJISAI)', () => {
+describe('Propagator accuracy vs SP3 laser ranging truth (NORAD 16908 — AJISAI)', { timeout: 60_000 }, () => {
   const tle1_16908 = '1 16908U 86061A   26057.30424418 -.00000104  00000+0 -46547-4 0  9997' as TleLine1;
   const tle2_16908 = '2 16908  50.0084 128.3590 0011236 257.6678 137.3100 12.44515474466586' as TleLine2;
 

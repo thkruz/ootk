@@ -1,4 +1,4 @@
-import { ClassicalElements, DEG2RAD, Degrees, Kilometers, Radians, Seconds } from '@src/main';
+import { ClassicalElements, DEG2RAD, Degrees, J2000, Kilometers, KilometersPerSecond, Radians, Seconds, Vector3D } from '@src/main';
 import { GroundStation } from '../../objects/GroundStation';
 import { RadecTopocentric } from '@src/observation';
 import { ObservationOptical } from '@src/observation/ObservationOptical';
@@ -25,6 +25,27 @@ const obsAt = (minutes: number): ObservationOptical => {
   const site = sensor.toJ2000(t.toDateTime());
 
   return new ObservationOptical(site, RadecTopocentric.fromStateVector(truth.propagate(t), site));
+};
+
+// The Gooding seed is now near exact, so the simplex has nothing to improve. Tests that need the
+// simplex to do real work run it from a deliberately displaced seed (30 km, 2 m/s off the truth).
+const withPerturbedSeed = <T>(fn: () => T): T => {
+  const original = GoodingIOD.prototype.estimate;
+  const spy = vi.spyOn(GoodingIOD.prototype, 'estimate').mockImplementation(function (this: GoodingIOD, ...args: Parameters<GoodingIOD['estimate']>) {
+    const seed = original.apply(this, args);
+
+    return new J2000(
+      seed.epoch,
+      seed.position.add(new Vector3D(30 as Kilometers, -20 as Kilometers, 10 as Kilometers)),
+      seed.velocity.add(new Vector3D(0.002 as KilometersPerSecond, -0.001 as KilometersPerSecond, 0.001 as KilometersPerSecond)),
+    );
+  });
+
+  try {
+    return fn();
+  } finally {
+    spy.mockRestore();
+  }
 };
 
 describe('ModifiedGoodingIOD recovers a known GEO orbit from angles only', () => {
@@ -79,8 +100,8 @@ describe('ModifiedGoodingIOD recovers a known GEO orbit from angles only', () =>
   });
 
   it('maxIter bounds the work: one iteration cannot reach the accuracy of the full run', () => {
-    const full = new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers);
-    const one = new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { maxIter: 1 });
+    const full = withPerturbedSeed(() => new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers));
+    const one = withPerturbedSeed(() => new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { maxIter: 1 }));
     const err = (s: typeof full) => s.position.subtract(truth.propagate(s.epoch).position).magnitude();
 
     expect(err(one)).toBeGreaterThanOrEqual(err(full));
@@ -131,9 +152,10 @@ describe('ModifiedGoodingIOD recovers a known GEO orbit from angles only', () =>
 
   it('a tight tolerance is at least as accurate as a loose one', () => {
     const err = (s: ReturnType<ModifiedGoodingIOD['solve']>) => s.position.subtract(truth.propagate(s.epoch).position).magnitude();
-    const loose = new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { tolerance: 1 });
-    const tight = new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { tolerance: 1e-9 });
+    const loose = withPerturbedSeed(() => new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { tolerance: 10 }));
+    const tight = withPerturbedSeed(() => new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { tolerance: 1e-9 }));
 
-    expect(err(tight)).toBeLessThanOrEqual(err(loose) + 1e-9);
+    // a tolerance of 10 stops on the displaced seed (about 27 km off); 1e-9 converges to about 3.8 km
+    expect(err(tight)).toBeLessThan(err(loose) - 10);
   });
 });

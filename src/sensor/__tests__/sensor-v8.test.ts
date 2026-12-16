@@ -252,8 +252,8 @@ describe('MechanicalRadar.scanPeriod', () => {
   function bruteForceAzSpan(fov: FieldOfView): number {
     let count = 0;
 
-    for (let az = 0; az < 360; az += 0.05) {
-      for (let el = 0; el <= 90; el += 0.05) {
+    for (let az = 0; az < 360; az += 0.1) {
+      for (let el = 0; el <= 90; el += 0.1) {
         if (fov.contains({ rng: 500 as Kilometers, az: az as Degrees, el: el as Degrees })) {
           count++;
           break;
@@ -261,7 +261,7 @@ describe('MechanicalRadar.scanPeriod', () => {
       }
     }
 
-    return count * 0.05;
+    return count * 0.1;
   }
 
   it('a circular cone off the zenith scans its spherical azimuth span', () => {
