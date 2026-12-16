@@ -228,8 +228,7 @@ describe('link budget composition', () => {
     const fspl = 20 * Math.log10(2000) + 20 * Math.log10(4e9) - 87.55;
 
     expect(b.totalAdditionalLoss).toBeCloseTo(3.75, 12);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(b.losses.map((l) => l.db)).toEqual([1, 0.25, 2.5]);
+    expect(b.losses?.map((l) => l.db)).toEqual([1, 0.25, 2.5]);
     expect(b.receivedPower).toBeCloseTo(20 + 40 - 1 - fspl - 3.75 + 10 - 0.5, 9);
     expect(b.snr).toBeCloseTo(b.receivedPower - rx.noiseFloor, 12);
     expect(b.frequency).toBe(4e9);
@@ -434,8 +433,7 @@ describe('missing positions and exact layout', () => {
     const b1 = t1.calculateLinkBudget(r1, DATE);
 
     expect(b1.txAntennaGain).toBe(20);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(b1.geometry.tx).toBeUndefined();
+    expect(b1.geometry?.tx).toBeUndefined();
     // Other end position unavailable (space stub without ECEF).
     const t2 = mkTx({ antenna: new FixedGainAntenna({ gain: 20 as Decibels }) });
     const r2 = mkRx({ antenna: new FixedGainAntenna({ gain: 30 as Decibels }) });
@@ -445,8 +443,7 @@ describe('missing positions and exact layout', () => {
     const b2 = t2.calculateLinkBudget(r2, DATE);
 
     expect(b2.txAntennaGain).toBe(20);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(b2.geometry.tx).toBeUndefined();
+    expect(b2.geometry?.tx).toBeUndefined();
     // With both available the pattern gain is used.
     const t3 = mkTx({ antenna: new FixedGainAntenna({ gain: 20 as Decibels }) });
 
@@ -455,8 +452,7 @@ describe('missing positions and exact layout', () => {
     const b3 = t3.calculateLinkBudget(r2, DATE);
 
     expect(b3.txAntennaGain).toBe(7);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(b3.geometry.tx).toBeDefined();
+    expect(b3.geometry?.tx).toBeDefined();
   });
 
   it('isVisible is false (not an exception) when a ground end or the satellite has no position', () => {

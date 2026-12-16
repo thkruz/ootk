@@ -6,7 +6,7 @@ import { ClassicalElements, DEG2RAD, Degrees, Kilometers, Radians, Vector3D } fr
 import { GroundStation } from '../../objects/GroundStation';
 import { RadecTopocentric } from '@src/observation';
 import { ObservationOptical } from '@src/observation/ObservationOptical';
-import { GoodingIOD } from '@src/orbit-determination';
+import { GoodingIOD, LambertIOD } from '@src/orbit-determination';
 import { OrbitDeterminationError } from '@src/errors';
 import { KeplerPropagator } from '@src/propagator/KeplerPropagator';
 import { EpochUTC } from '@src/time';
@@ -244,5 +244,170 @@ describe('GoodingIOD mutation: accuracy and outputs', () => {
 
     warn.mockRestore();
     expect(iterLine).toBe('  Iterations: 100/100');
+  });
+});
+
+/**
+ * Round e: Lambert-failure paths (forced by a spy on the inner Lambert solve), long-way rejection and diagnostics.
+ */
+describe('GoodingIOD mutation round e: injected Lambert failures', () => {
+  const geo = scenario(42_164, 0.0001, 4.5, ['2025-11-22T02:00:00.000Z', '2025-11-22T02:05:00.000Z', '2025-11-22T02:10:00.000Z']);
+  const R = 38_000 as Kilometers;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Fail the n-th (1-based) Lambert call, pass the rest through; returns the message the solver threw. */
+  const failCall = (n: number, run: () => unknown) => {
+    vi.restoreAllMocks();
+    const real = LambertIOD.solve.bind(LambertIOD);
+    let calls = 0;
+
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(LambertIOD, 'solve').mockImplementation((...a: Parameters<typeof LambertIOD.solve>) => {
+      calls++;
+
+      return calls === n ? false : real(...a);
+    });
+    try {
+      run();
+    } catch (e) {
+      return { message: (e as Error).message, algorithm: (e as OrbitDeterminationError).algorithm, calls };
+    }
+
+    return { message: '', algorithm: '', calls };
+  };
+
+  it.each([
+    [2, 'Lambert solver failed during derivative computation (x-dx)'],
+    [3, 'Lambert solver failed during derivative computation (x+dx)'],
+    [4, 'Lambert solver failed during derivative computation (y-dy)'],
+    [5, 'Lambert solver failed during derivative computation (y+dy)'],
+  ])('a Lambert failure on call %i of the first iteration throws a Gooding error', (n, msg) => {
+    const r = failCall(n, () => new GoodingIOD().solve(geo.obs[0], geo.obs[1], geo.obs[2], R, R));
+
+    expect(r.message).toBe(msg);
+    expect(r.algorithm).toBe('Gooding');
+  });
+
+  /** GEO arc whose middle right ascension is off by 0.002 rad: converges only on the Halley iterations. */
+  const noisyArc = () => {
+    const prop = new KeplerPropagator(new ClassicalElements({
+      epoch: geo.ts[0],
+      semimajorAxis: 42_164 as Kilometers,
+      eccentricity: 0.0001,
+      inclination: 4.5 * DEG2RAD as Radians,
+      argPerigee: 0 as Radians,
+      rightAscension: 43 * DEG2RAD as Radians,
+      trueAnomaly: 0 as Radians,
+    }));
+    const sensor = new GroundStation({ lat: 41.75 as Degrees, lon: -70.54 as Degrees, alt: 0.1 as Kilometers });
+
+    return geo.ts.map((t, i) => {
+      const site = sensor.toJ2000(t.toDateTime());
+      const rd = RadecTopocentric.fromStateVector(prop.propagate(t), site);
+
+      return new ObservationOptical(site, new RadecTopocentric(rd.epoch, (rd.rightAscension + (i === 1 ? 0.002 : 0)) as Radians, rd.declination, rd.range));
+    });
+  };
+
+  it('Halley iterations evaluate two more Lambert solutions, and their failures are reported', () => {
+    const o = noisyArc();
+    const total = failCall(1e9, () => new GoodingIOD().solve(o[0], o[1], o[2], R, R)).calls;
+
+    // converged run: the last iteration is a Halley one, the Lambert calls are p2, 4 derivatives, then the two cross terms
+    const a = failCall(total - 1, () => new GoodingIOD().solve(o[0], o[1], o[2], R, R));
+    const b = failCall(total, () => new GoodingIOD().solve(o[0], o[1], o[2], R, R));
+
+    expect(a.message).toBe('Lambert solver failed during Halley derivative computation (x+dx, y+dy)');
+    expect(b.message).toBe('Lambert solver failed during Halley derivative computation (x-dx, y-dy)');
+    expect(a.algorithm).toBe('Gooding');
+    expect(b.algorithm).toBe('Gooding');
+  });
+
+  it('a failed Lambert solution reseeds both ranges at the closest approach of the two lines of sight', () => {
+    // observers at two distant stations: well-separated, converging lines of sight with positive closest-approach ranges
+    const stationA = new GroundStation({ lat: 41.75 as Degrees, lon: -70.54 as Degrees, alt: 0.1 as Kilometers });
+    const stationB = new GroundStation({ lat: -20 as Degrees, lon: 120 as Degrees, alt: 0.1 as Kilometers });
+    const sites = [stationA, stationA, stationB].map((st, i) => st.toJ2000(geo.ts[i].toDateTime()));
+    const o = sites.map((site, i) => new ObservationOptical(site, RadecTopocentric.fromStateVector(geo.truth[i], site)));
+    const real = LambertIOD.solve.bind(LambertIOD);
+    const args: number[][] = [];
+
+    vi.spyOn(LambertIOD, 'solve').mockImplementation((...a: Parameters<typeof LambertIOD.solve>) => {
+      args.push([a[0], a[1]]);
+
+      return args.length === 1 ? false : real(...a);
+    });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let state: { position: Vector3D<Kilometers> } | null = null;
+
+    try {
+      state = new GoodingIOD().solve(o[0], o[1], o[2], 30_000 as Kilometers, 41_000 as Kilometers);
+    } catch {
+      // only the reseed is asserted below
+    }
+
+    // closest approach of the lines s1 + a e1 and s3 + b e3 (least squares), in units of the normalizing radius (the larger guess)
+    const norm = 41_000;
+    const e1 = o[0].observation.lineOfSight() as Vector3D<Kilometers>;
+    const e3 = o[2].observation.lineOfSight() as Vector3D<Kilometers>;
+    const w = o[2].site.position.subtract(o[0].site.position);
+    const c = e1.dot(e3);
+    const a = (w.dot(e1) - c * w.dot(e3)) / (1 - c * c);
+    const b = (c * w.dot(e1) - w.dot(e3)) / (1 - c * c);
+
+    expect(a).toBeGreaterThan(0);
+    expect(b).toBeGreaterThan(0);
+    expect(args[1][0]).toBeCloseTo(o[0].site.position.add(e1.scale(a) as Vector3D<Kilometers>).magnitude() / norm, 9);
+    expect(args[1][1]).toBeCloseTo(o[2].site.position.add(e3.scale(b) as Vector3D<Kilometers>).magnitude() / norm, 9);
+    expect(args[0][0]).not.toBeCloseTo(args[1][0], 2);
+    if (state) {
+      expect(state.position.distance(geo.truth[1].position)).toBeLessThan(5);
+    }
+  });
+
+  it('the Jacobian failure is a Gooding error', () => {
+    let algorithm = '';
+
+    try {
+      new GoodingIOD().solve(geo.obs[0], geo.obs[1], geo.obs[2], 1e9 as Kilometers, 1e9 as Kilometers);
+    } catch (e) {
+      algorithm = (e as OrbitDeterminationError).algorithm ?? '';
+    }
+    expect(algorithm).toBe('Gooding');
+  });
+
+  it('diagnostics report the ranges in kilometers (normalized range times the normalizing radius)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    // identical observations: the ranges never leave their starting guesses
+    expect(() => new GoodingIOD().solve(geo.obs[0], geo.obs[0], geo.obs[0], 38_000 as Kilometers, 38_000 as Kilometers)).toThrow(/failed to converge/u);
+    const lines = warn.mock.calls.map((c) => String(c[0]));
+
+    expect(lines).toContain('  rho1: 38000.00 km');
+    expect(lines).toContain('  rho2: 38000.00 km');
+    expect(lines).toContain('  rho3: 38000.00 km');
+  });
+
+  it('the long-way transfer is not the short-way solution of a short prograde arc', () => {
+    const t0 = Date.UTC(2025, 0, 1);
+    const iso = (s: number) => new Date(t0 + s * 1000).toISOString();
+    const leo = scenario(7_000, 0.001, 51, [iso(0), iso(300), iso(600)], 40, -75);
+    const short = new GoodingIOD().solve(leo.obs[0], leo.obs[1], leo.obs[2], leo.range(0) as Kilometers, leo.range(2) as Kilometers, 0, true);
+
+    expect(short.position.distance(leo.truth[1].position)).toBeLessThan(0.1);
+
+    let longWay: { position: Vector3D<Kilometers> } | null;
+
+    try {
+      longWay = new GoodingIOD().solve(leo.obs[0], leo.obs[1], leo.obs[2], leo.range(0) as Kilometers, leo.range(2) as Kilometers, 0, false);
+    } catch {
+      longWay = null; // a retrograde 2pi-theta transfer may legitimately fail to converge
+    }
+    if (longWay) {
+      expect(longWay.position.distance(leo.truth[1].position)).toBeGreaterThan(100);
+    }
   });
 });

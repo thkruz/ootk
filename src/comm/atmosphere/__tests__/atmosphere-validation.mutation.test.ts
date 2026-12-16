@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../../errors';
 import { Degrees, Kilometers } from '../../../types/types';
-import { Hertz } from '../../CommTypes';
+import { Decibels, Hertz } from '../../CommTypes';
 import { atmosphericLossModel } from '../AtmosphericLossModel';
-import { rainAttenuation, totalAttenuation } from '../P618RainAttenuation';
+import { rainAttenuation, totalAttenuation, TotalAttenuationParams } from '../P618RainAttenuation';
 import { rainSpecificAttenuation } from '../P838RainCoefficients';
 
 const hz = (g: number) => (g * 1e9) as Hertz;
@@ -58,7 +58,7 @@ describe('P.618 rainAttenuation validation contract', () => {
 });
 
 describe('P.618 totalAttenuation validation contract', () => {
-  const ok = { rain: 1, cloud: 1, gas: 1, exceedancePercent: 1 };
+  const ok: TotalAttenuationParams = { rain: 1 as Decibels, cloud: 1 as Decibels, gas: 1 as Decibels, exceedancePercent: 1 };
 
   it('names the failing term', () => {
     for (const k of ['rain', 'cloud', 'gas', 'scintillation'] as const) {
@@ -72,20 +72,15 @@ describe('P.618 totalAttenuation validation contract', () => {
 
   it('bounds the exceedance percentage at 0.001 and 50 inclusive', () => {
     for (const p of [0.0009, 50.1]) {
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
       expect(err(() => totalAttenuation({ ...ok, exceedancePercent: p })).message).toBe('Exceedance percentage must be between 0.001 and 50');
     }
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(() => totalAttenuation({ ...ok, exceedancePercent: 0.001 })).not.toThrow();
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
     expect(() => totalAttenuation({ ...ok, exceedancePercent: 50 })).not.toThrow();
   });
 
   it('adds rain only at or below 5 percent', () => {
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(totalAttenuation({ rain: 3, cloud: 4, gas: 1, exceedancePercent: 5 })).toBeCloseTo(8, 12);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(totalAttenuation({ rain: 3, cloud: 4, gas: 1, exceedancePercent: 5.01 })).toBeCloseTo(5, 12);
+    expect(totalAttenuation({ rain: 3 as Decibels, cloud: 4 as Decibels, gas: 1 as Decibels, exceedancePercent: 5 })).toBeCloseTo(8, 12);
+    expect(totalAttenuation({ rain: 3 as Decibels, cloud: 4 as Decibels, gas: 1 as Decibels, exceedancePercent: 5.01 })).toBeCloseTo(5, 12);
   });
 });
 

@@ -104,11 +104,9 @@ describe('ObservationOptical (mutation)', () => {
       const v = [target.velocity.x, target.velocity.y, target.velocity.z];
 
       if (i < 3) {
-        // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-        p[i] += d;
+        p[i] = (p[i] + d) as Kilometers;
       } else {
-        // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-        v[i - 3] += d;
+        v[i - 3] = (v[i - 3] + d) as KilometersPerSecond;
       }
 
       return propOf(new J2000(epoch, km(p[0], p[1], p[2]), kms(v[0], v[1], v[2])));
@@ -231,11 +229,9 @@ describe('ObservationRadar (mutation)', () => {
       const v = [target.velocity.x, target.velocity.y, target.velocity.z];
 
       if (i < 3) {
-        // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-        p[i] += d;
+        p[i] = (p[i] + d) as Kilometers;
       } else {
-        // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-        v[i - 3] += d;
+        v[i - 3] = (v[i - 3] + d) as KilometersPerSecond;
       }
 
       return propOf(new J2000(epoch, km(p[0], p[1], p[2]), kms(v[0], v[1], v[2])));

@@ -224,10 +224,8 @@ describe('Hill mutation tests', () => {
     });
 
     it('propagate(newEpoch) equals transition(delta) and works backwards in time', () => {
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const fwd = h0.propagate(epoch.roll(500));
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const bwd = h0.propagate(epoch.roll(-500));
+      const fwd = h0.propagate(epoch.roll(500 as Seconds));
+      const bwd = h0.propagate(epoch.roll(-500 as Seconds));
 
       near(fwd.position, h0.transition(500 as Seconds).position.x, h0.transition(500 as Seconds).position.y, h0.transition(500 as Seconds).position.z, 12);
       near(bwd.position, h0.transition(-500 as Seconds).position.x, h0.transition(-500 as Seconds).position.y, h0.transition(-500 as Seconds).position.z, 12);
@@ -237,8 +235,7 @@ describe('Hill mutation tests', () => {
     it('transitionWithMatrix / propagateWithMatrix use the supplied matrix', () => {
       const stm = Hill.transitionMatrix(120, N);
       const a = h0.transitionWithMatrix(stm, 120 as Seconds);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const b = h0.propagateWithMatrix(stm, epoch.roll(120));
+      const b = h0.propagateWithMatrix(stm, epoch.roll(120 as Seconds));
       const c = h0.transition(120 as Seconds);
 
       near(a.position, c.position.x, c.position.y, c.position.z, 12);
@@ -258,8 +255,7 @@ describe('Hill mutation tests', () => {
   describe('ephemeris', () => {
     it('includes both end points (stop >= current) and steps by the given step', () => {
       const h = new Hill(epoch, km(1, 0, 0), kms(0, 0, 0), A as Kilometers);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const eph = h.ephemeris(epoch, epoch.roll(120), 60 as Seconds);
+      const eph = h.ephemeris(epoch, epoch.roll(120 as Seconds), 60 as Seconds);
 
       expect(eph).toHaveLength(3);
       expect(eph.map((e) => Math.round(e.epoch.posix - epoch.posix))).toEqual([0, 60, 120]);
@@ -268,22 +264,19 @@ describe('Hill mutation tests', () => {
     it('defaults to a 60 second step', () => {
       const h = new Hill(epoch, km(1, 0, 0), kms(0, 0, 0), A as Kilometers);
 
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      expect(h.ephemeris(epoch, epoch.roll(180))).toHaveLength(4);
+      expect(h.ephemeris(epoch, epoch.roll(180 as Seconds))).toHaveLength(4);
     });
 
     it('is empty when stop precedes start', () => {
       const h = new Hill(epoch, km(1, 0, 0), kms(0, 0, 0), A as Kilometers);
 
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      expect(h.ephemeris(epoch.roll(10), epoch)).toHaveLength(0);
+      expect(h.ephemeris(epoch.roll(10 as Seconds), epoch)).toHaveLength(0);
     });
   });
 
   describe('maneuver and maneuverOrigin', () => {
     const h0 = new Hill(epoch, km(1, 2, 3), kms(0.001, 0.002, 0.003), A as Kilometers);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const thrust = new Thrust(epoch.roll(200), 1 as MetersPerSecond, 2 as MetersPerSecond, 3 as MetersPerSecond);
+    const thrust = new Thrust(epoch.roll(200 as Seconds), 1 as MetersPerSecond, 2 as MetersPerSecond, 3 as MetersPerSecond);
 
     it('maneuver propagates to the burn time and adds deltaV (m/s to km/s)', () => {
       const pre = h0.transition(200 as Seconds);
@@ -350,8 +343,7 @@ describe('Hill mutation tests', () => {
 
   describe('solveManeuver', () => {
     const h0 = new Hill(epoch, km(1, 2, 3), kms(0, 0, 0), A as Kilometers);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const target = epoch.roll(1200);
+    const target = epoch.roll(1200 as Seconds);
     const w = new Waypoint(target, km(0, 0, 0));
 
     it('burn applied at the epoch carries the state to the waypoint', () => {
@@ -384,33 +376,24 @@ describe('Hill mutation tests', () => {
 
   describe('maneuverSequence', () => {
     const h0 = new Hill(epoch, km(1, 2, 3), kms(0, 0, 0), A as Kilometers);
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const wps = [new Waypoint(epoch.roll(1200), km(0, 0, 0)), new Waypoint(epoch.roll(2400), km(0, 0, 0))];
+    const wps = [new Waypoint(epoch.roll(1200 as Seconds), km(0, 0, 0)), new Waypoint(epoch.roll(2400 as Seconds), km(0, 0, 0))];
 
     it('returns one solved burn per waypoint, in time order, followed by post maneuvers', () => {
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const post = new Thrust(epoch.roll(5000), 1 as MetersPerSecond, 0 as MetersPerSecond, 0 as MetersPerSecond);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const seq = h0.maneuverSequence(epoch.roll(100), wps, [], [post]);
+      const post = new Thrust(epoch.roll(5000 as Seconds), 1 as MetersPerSecond, 0 as MetersPerSecond, 0 as MetersPerSecond);
+      const seq = h0.maneuverSequence(epoch.roll(100 as Seconds), wps, [], [post]);
 
       expect(seq).toHaveLength(3);
       expect(seq[2]).toBe(post);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      expect(seq[0].center.posix).toBeCloseTo(epoch.roll(100).posix, 6);
+      expect(seq[0].center.posix).toBeCloseTo(epoch.roll(100 as Seconds).posix, 6);
     });
 
     it('applies only pre-maneuvers between the epoch and the pivot, sorted by time', () => {
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const early = new Thrust(epoch.roll(10), 1 as MetersPerSecond, 0 as MetersPerSecond, 0 as MetersPerSecond);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const late = new Thrust(epoch.roll(60), 0 as MetersPerSecond, 1 as MetersPerSecond, 0 as MetersPerSecond);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const beyond = new Thrust(epoch.roll(500), 1 as MetersPerSecond, 1 as MetersPerSecond, 1 as MetersPerSecond);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const before = new Thrust(epoch.roll(-10), 1 as MetersPerSecond, 1 as MetersPerSecond, 1 as MetersPerSecond);
+      const early = new Thrust(epoch.roll(10 as Seconds), 1 as MetersPerSecond, 0 as MetersPerSecond, 0 as MetersPerSecond);
+      const late = new Thrust(epoch.roll(60 as Seconds), 0 as MetersPerSecond, 1 as MetersPerSecond, 0 as MetersPerSecond);
+      const beyond = new Thrust(epoch.roll(500 as Seconds), 1 as MetersPerSecond, 1 as MetersPerSecond, 1 as MetersPerSecond);
+      const before = new Thrust(epoch.roll(-10 as Seconds), 1 as MetersPerSecond, 1 as MetersPerSecond, 1 as MetersPerSecond);
       const pre = [late, beyond, early, before];
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const seq = h0.maneuverSequence(epoch.roll(100), [wps[0]], pre);
+      const seq = h0.maneuverSequence(epoch.roll(100 as Seconds), [wps[0]], pre);
 
       expect(seq.slice(0, 2)).toEqual([early, late]);
       expect(seq).toHaveLength(3);
@@ -420,23 +403,17 @@ describe('Hill mutation tests', () => {
 
     it('a pre-maneuver exactly at the epoch and one exactly at the pivot are both kept', () => {
       const atEpoch = new Thrust(epoch, 1 as MetersPerSecond, 0 as MetersPerSecond, 0 as MetersPerSecond);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const atPivot = new Thrust(epoch.roll(100), 0 as MetersPerSecond, 1 as MetersPerSecond, 0 as MetersPerSecond);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const seq = h0.maneuverSequence(epoch.roll(100), [], [atPivot, atEpoch]);
+      const atPivot = new Thrust(epoch.roll(100 as Seconds), 0 as MetersPerSecond, 1 as MetersPerSecond, 0 as MetersPerSecond);
+      const seq = h0.maneuverSequence(epoch.roll(100 as Seconds), [], [atPivot, atEpoch]);
 
       expect(seq).toEqual([atEpoch, atPivot]);
     });
 
     it('pre-maneuvers are applied to the state before the waypoint burns are solved', () => {
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const pre = new Thrust(epoch.roll(10), 0 as MetersPerSecond, 2 as MetersPerSecond, 1 as MetersPerSecond);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const withPre = h0.maneuverSequence(epoch.roll(100), [wps[0]], [pre]);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const without = h0.maneuverSequence(epoch.roll(100), [wps[0]]);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const expected = h0.maneuver(pre).propagate(epoch.roll(100)).solveManeuver(wps[0]);
+      const pre = new Thrust(epoch.roll(10 as Seconds), 0 as MetersPerSecond, 2 as MetersPerSecond, 1 as MetersPerSecond);
+      const withPre = h0.maneuverSequence(epoch.roll(100 as Seconds), [wps[0]], [pre]);
+      const without = h0.maneuverSequence(epoch.roll(100 as Seconds), [wps[0]]);
+      const expected = h0.maneuver(pre).propagate(epoch.roll(100 as Seconds)).solveManeuver(wps[0]);
 
       expect(withPre).toHaveLength(2);
       expect(withPre[1].intrack).toBeCloseTo(expected.intrack, 9);
@@ -446,16 +423,13 @@ describe('Hill mutation tests', () => {
     });
 
     it('sequence of burns reaches the final waypoint', () => {
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      const seq = h0.maneuverSequence(epoch.roll(100), wps);
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      let state = h0.propagate(epoch.roll(100));
+      const seq = h0.maneuverSequence(epoch.roll(100 as Seconds), wps);
+      let state = h0.propagate(epoch.roll(100 as Seconds));
 
       for (const m of seq) {
         state = state.maneuver(m);
       }
-      // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-      near(state.propagate(epoch.roll(2400)).position, 0, 0, 0, 7);
+      near(state.propagate(epoch.roll(2400 as Seconds)).position, 0, 0, 0, 7);
     });
   });
 

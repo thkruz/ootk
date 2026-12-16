@@ -132,11 +132,9 @@ describe('Sun shadow', () => {
 
   it('stretches z by a/b: the polar offset is judged against the scaled sphere', () => {
     // z = 6280 behind by 20000: scaled z = 6280 * 6378.137/6356.7523 = 6301 > 6284.2 limit: lit (unscaled would be shadow)
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(Sun.shadow(epoch, sHat.scale(-20000).add(v(0, 0, 6280)) as Vector3D<Kilometers>)).toBe(false);
+    expect(Sun.shadow(epoch, sHat.scale(-20000 as Kilometers).add(v(0, 0, 6280)))).toBe(false);
     // z = 6250 -> scaled 6271 < 6284.2: shadow
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    expect(Sun.shadow(epoch, sHat.scale(-20000).add(v(0, 0, 6250)) as Vector3D<Kilometers>)).toBe(true);
+    expect(Sun.shadow(epoch, sHat.scale(-20000 as Kilometers).add(v(0, 0, 6250)))).toBe(true);
   });
 });
 

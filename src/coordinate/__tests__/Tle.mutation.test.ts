@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Tle } from '../Tle';
 import { ParseError } from '../../errors';
-import type { TleLine1, TleLine2 } from '../../types/types';
+import type { Seconds, TleLine1, TleLine2 } from '../../types/types';
 
 // Published ISS element set (epoch 2008-09-20 12:25:40.104 UTC)
 const L1 = '1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927' as TleLine1;
@@ -302,8 +302,7 @@ describe('Tle propagation against the Vallado SGP4 verification set (satellite 0
   });
 
   it('propagate(epoch) at tsince=360 min matches the published vector and carries the epoch', () => {
-    // @ts-expect-error -- test passes loosely typed value; runtime behaviour is what is asserted
-    const when = t5.epoch.roll(360 * 60);
+    const when = t5.epoch.roll(360 * 60 as Seconds);
     const s = t5.propagate(when);
 
     expect(s.position.x).toBeCloseTo(-7154.0312, 3);
