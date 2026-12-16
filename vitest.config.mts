@@ -14,12 +14,14 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: [
+      'scripts/gates/**/*.test.ts',
       '**/test/**/*.test.ts',
       '**/test/**/*.spec.ts',
       '**/__tests__/**/*.test.ts',
       '**/__tests__/**/*.spec.ts',
     ],
     exclude: [
+      '**/.stryker-tmp/**',
       '**/node_modules/**',
       '**/dist/**',
       '**/test/integration/**',

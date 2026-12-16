@@ -114,7 +114,10 @@ export class LaunchWindowFinder {
   achievableRaan(time: Date): Degrees {
     const inc = this.options_.inclination * DEG2RAD;
     const lat = this.options_.siteLat * DEG2RAD;
-    const sinU = Math.sin(lat) / Math.sin(inc);
+    // Zero inclination (only reachable from an equatorial site): the plane is the equator, so the site
+    // sits at u = 0 and the 0/0 ratio is replaced by 0.
+    const sinInc = Math.sin(inc);
+    const sinU = sinInc === 0 ? 0 : Math.sin(lat) / sinInc;
 
     // Argument of latitude of the site crossing: northbound on the cos(u) > 0
     // branch, southbound mirrored across the pole. Holds for retrograde too.

@@ -45,11 +45,11 @@ describe('TimeStamped', () => {
 
     expect(() => {
       timeStamped.epoch = EpochUTC.fromDateTimeString('2000-01-02T12:00:00.000Z');
-    }).toThrow();
+    }).toThrow(expect.objectContaining({ field: 'epoch', message: expect.stringContaining('readonly') }));
 
     expect(() => {
       timeStamped.value = 'new value';
-    }).toThrow();
+    }).toThrow(expect.objectContaining({ field: 'value', message: expect.stringContaining('readonly') }));
   });
 
   it('should get the epoch correctly', () => {

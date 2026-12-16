@@ -22,6 +22,7 @@ import {
   Random,
   RandomGaussianSource,
   Seconds,
+  Vector,
   Vector3D,
 } from '@src/main';
 
@@ -249,5 +250,19 @@ describe('Vector3D (QA 2026-10 regressions)', () => {
     n.x = 5;
 
     expect([Vector3D.origin.x, Vector3D.origin.y, Vector3D.origin.z]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('sight with identical endpoints (fix C)', () => {
+  it('Vector: a point outside the sphere sees itself, inside does not', () => {
+    expect(new Vector([2, 0, 0]).sight(new Vector([2, 0, 0]), 1)).toBe(true);
+    expect(new Vector([0.5, 0, 0]).sight(new Vector([0.5, 0, 0]), 1)).toBe(false);
+  });
+  it('Vector3D: a point outside the sphere sees itself, inside does not', () => {
+    const o = new Vector3D(2 as Kilometers, 0 as Kilometers, 0 as Kilometers);
+    const i = new Vector3D(0.5 as Kilometers, 0 as Kilometers, 0 as Kilometers);
+
+    expect(o.sight(o, 1 as Kilometers)).toBe(true);
+    expect(i.sight(i, 1 as Kilometers)).toBe(false);
   });
 });

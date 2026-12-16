@@ -15,11 +15,12 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { OrbitDeterminationError } from '../errors';
+import { OrbitDeterminationError, PropagationError } from '../errors';
 import { ForceModel } from '../force/ForceModel';
 import { Earth } from '../body/Earth';
 import { J2000 } from '../coordinate/J2000';
 import { Kilometers, KilometersPerSecond, Seconds } from '../types/types';
+import { EpochUTC } from '../time/EpochUTC';
 import { TAU } from '../utils/constants';
 import { Vector3D } from '../operations/Vector3D';
 import { ObservationOptical } from '../observation/ObservationOptical';
@@ -151,7 +152,11 @@ export class GoodingIOD {
    * @param nRev - number of full revolutions between observation 1 and 3
    * @param shortWay - true for the short-way Lambert arc from observation 1 to 3 (transfer angle
    *   below 180 deg), false for the long way. This selects the sweep angle, not prograde vs
-   *   retrograde motion
+   *   retrograde motion. If the satellite really swept more than 180 deg between observation 1
+   *   and 3 (the angle between the two positions is then below 180 deg again), pass false; the
+   *   short-way solution is a different, usually non-coplanar, orbit. A wrong choice typically
+   *   ends in an OrbitDeterminationError (no convergence, an unphysical transfer orbit, or
+   *   non-coplanar points rejected by Gibbs)
    * @returns Orbit estimate referenced to the epoch of the second observation
    */
   estimate(o1: ObservationOptical, o2: ObservationOptical, o3: ObservationOptical,
@@ -278,6 +283,18 @@ export class GoodingIOD {
     this.rho1_ = rho1init;
     this.rho3_ = rho3init;
 
+    /*
+     * Both end points on the same ray from the same site (identical or collinear first and last
+     * observations) make the transfer geometry degenerate: Lambert has no arc to fit and the
+     * predicted middle position trivially lies on line of sight 2.
+     */
+    if (lineOfSight1.cross(lineOfSight3).magnitude() === 0.0 &&
+      this.vObserverPosition3_.subtract(this.vObserverPosition1_).magnitude() === 0.0) {
+      throw new OrbitDeterminationError(
+        'Degenerate geometry: observations 1 and 3 share the same site and line of sight', 'Gooding',
+      );
+    }
+
     let iter = 0;
     let withHalley = false; // Start with Newton-Raphson, switch to Halley's method later
     let stoppingCriterion = 10.0 * GoodingIOD.CONVERGENCE_TOLERANCE;
@@ -317,7 +334,13 @@ export class GoodingIOD {
         const enr = ent.magnitude();
 
         if (enr === 0.0) {
-          break; // Solution found - line of sight and position are aligned
+          /*
+           * The predicted position lies exactly on line of sight 2, so the perpendicular residual
+           * is zero: converged. Setting the criterion is required, it still holds the previous
+           * (or the initial 1e-13) value here.
+           */
+          stoppingCriterion = 0.0;
+          break;
         }
 
         const en = ent.normalize();
@@ -672,12 +695,26 @@ export class GoodingIOD {
 
       const vel1 = p1.scale(v1[0] / this.r1_).add(pt.scale(v1[1] / rt)) as Vector3D<KilometersPerSecond>;
 
-      const p2 = new RungeKutta89Propagator(
-        new J2000(this.o1_.epoch, p1, vel1),
-        this._forceModel,
-      ).propagate(this.o1_.epoch.roll(t12)).position;
-
-      return p2;
+      /*
+       * Propagate in canonical time from a zero epoch. Rolling the observation epoch (about 1.7e9 s
+       * since 1970) by a canonical t12 below 1 quantizes t12 to about 2.4e-7 and gives the adaptive
+       * integrator a noise floor near 1e-8 that the 1e-14 stopping criterion can never reach.
+       */
+      try {
+        return new RungeKutta89Propagator(
+          new J2000(new EpochUTC(0 as Seconds), p1, vel1),
+          this._forceModel,
+        ).propagate(new EpochUTC(t12 as Seconds)).position;
+      } catch (e) {
+        if (e instanceof PropagationError) {
+          throw new OrbitDeterminationError(
+            'Gooding IOD could not propagate the transfer orbit to observation 2. ' +
+            'The range guesses or the transfer direction (shortWay) do not describe a physical orbit.',
+            'Gooding',
+          );
+        }
+        throw e;
+      }
     }
 
     return null;

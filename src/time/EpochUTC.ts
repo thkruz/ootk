@@ -21,6 +21,7 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { ValidationError } from '../errors';
 import { Seconds } from '../types/types';
 import { DEG2RAD, MS_PER_DAY, RAD2DEG, secondsPerWeek, TAU } from '../utils/constants';
 import { evalPoly } from '../utils/functions';
@@ -136,11 +137,34 @@ export class EpochUTC extends Epoch {
    */
   static fromDateTimeString(dateTimeString: string): EpochUTC {
     const trimmed = dateTimeString.trim();
+
+    EpochUTC.assertFieldsInRange_(trimmed, dateTimeString);
     // Zone designator after the time part: Z, +hh, +hhmm or +hh:mm (or minus).
     const hasZone = (/(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$/u).test(trimmed) && trimmed.includes('T');
     const dts = hasZone ? trimmed : `${trimmed}Z`;
 
     return new EpochUTC(new Date(dts).getTime() / 1000 as Seconds);
+  }
+
+  /**
+   * Reject calendar fields that `Date` would silently roll over (month 13, Feb 30, hour 25).
+   * Seconds up to 60 pass so a leap-second label is not mistaken for a bad field.
+   * @param trimmed The trimmed date-time string.
+   * @param original The caller's string, for the error message.
+   * @throws ValidationError when a leading calendar field is out of range.
+   */
+  private static assertFieldsInRange_(trimmed: string, original: string): void {
+    const m = (/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/u).exec(trimmed);
+
+    if (!m) {
+      return;
+    }
+    const [year, month, day, hour, minute, second] = m.slice(1).map((f) => (f === undefined ? 0 : Number(f))) as [number, number, number, number, number, number];
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+    if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 60) {
+      throw new ValidationError(`Date-time field out of range: "${original}"`, 'dateTimeString', original);
+    }
   }
 
   /**

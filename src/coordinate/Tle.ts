@@ -272,7 +272,7 @@ export class Tle {
 
     const stateVector = Sgp4.propagate(this.satrec_, epoch.difference(this.epoch) / 60.0);
 
-    if (!stateVector) {
+    if (!stateVector || !stateVector.position || !stateVector.velocity) {
       throw new PropagationError('TLE propagation failed', epoch.toDateTime());
     }
 

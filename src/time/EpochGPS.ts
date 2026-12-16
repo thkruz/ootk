@@ -37,8 +37,8 @@ import { EpochUTC } from './EpochUTC';
  *
  * ## GPS Time Structure
  * GPS time is expressed as two components:
- * - **Week number**: Weeks since January 6, 1980
- * - **Seconds of week**: Seconds elapsed in the current week (0 to 604799)
+ * - **Week number**: Whole weeks since January 6, 1980
+ * - **Seconds of week**: Elapsed seconds in [0, 604800), including fractions
  *
  * ## Relationship to Other Time Scales
  * ```
@@ -93,11 +93,11 @@ export class EpochGPS {
    * @param seconds Number of seconds into the week.
    */
   constructor(public week: number, public seconds: number) {
-    if (week < 0) {
-      throw new ValidationError('GPS week must be non-negative', 'week', week);
+    if (!Number.isSafeInteger(week) || week < 0) {
+      throw new ValidationError('GPS week must be a non-negative safe integer', 'week', week);
     }
-    if (seconds < 0 || seconds >= secondsPerWeek) {
-      throw new ValidationError('GPS seconds must be between 0 and 604799', 'seconds', seconds);
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds >= secondsPerWeek) {
+      throw new ValidationError('GPS seconds must be in [0, 604800)', 'seconds', seconds);
     }
   }
 
