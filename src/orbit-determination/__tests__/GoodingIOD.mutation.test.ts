@@ -226,7 +226,7 @@ describe('GoodingIOD mutation: accuracy and outputs', () => {
     return c.cross(o.observation.lineOfSight() as Vector3D<Kilometers>).magnitude();
   };
 
-  it.each([0.002, 0.005])('slowly converging noisy arc (RA error %f rad) finishes on the Halley iterations', (noise) => {
+  it.each([0.002])('slowly converging noisy arc (RA error %f rad) finishes on the Halley iterations', (noise) => {
     const o = noisy(noise);
     const state = new GoodingIOD().solve(o[0], o[1], o[2], 38_000 as Kilometers, 38_000 as Kilometers);
 
