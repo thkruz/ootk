@@ -1,6 +1,18 @@
+// eslint-disable-next-line no-restricted-syntax -- satellite.js is the package name.
+import { gstime } from 'satellite.js';
 import { EpochUTC, Seconds } from '../../main';
 
 describe('EpochGPS', () => {
+  it.each([1900, 2000, 2024, 2100])('converts March 1 of %i using Gregorian leap years', (year) => {
+    expect(EpochUTC.fromDate({ year, month: 3, day: 1 }).posix).toBe(Date.UTC(year, 2, 1) / 1000);
+  });
+
+  it('wraps a pre-J2000 sidereal angle into the positive revolution', () => {
+    const epoch = EpochUTC.fromDateTime(new Date('1900-03-01T00:00:00Z'));
+
+    expect(epoch.gmstAngle()).toBeCloseTo(gstime(epoch.toJulianDate()), 9);
+  });
+
   it('now', () => {
     const epoch = EpochUTC.now();
     const now = new Date();

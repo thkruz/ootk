@@ -136,3 +136,13 @@ describe('LaunchWindowFinder.meanRaanAt', () => {
     expect(driftPerDay).toBeCloseTo(sat.satrec.nodedot * 1440 * RAD2DEG, 1);
   });
 });
+
+describe('LaunchWindowFinder equatorial zero-inclination site (fix C)', () => {
+  it('gives a finite RAAN when lat 0 and inc 0', () => {
+    const t = new Date('2024-03-20T12:00:00Z');
+    const f = new LaunchWindowFinder({ siteLat: 0 as Degrees, siteLon: 0 as Degrees, inclination: 0 as Degrees, direction: 'N', targetRaan: 0 as Degrees, startTime: t });
+
+    expect(f.isGeometryPossible()).toBe(true);
+    expect(Number.isFinite(f.achievableRaan(t))).toBe(true);
+  });
+});

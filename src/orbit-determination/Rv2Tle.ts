@@ -154,6 +154,10 @@ export const rv2tle = (epoch: Date, position: RvVector, velocity: RvVector, opti
     const dz = achievedPos.z - position.z;
     const positionErrorKm = Math.sqrt(dx * dx + dy * dy + dz * dz);
 
+    if (!Number.isFinite(positionErrorKm)) {
+      return best;
+    }
+
     if (!best || positionErrorKm < best.positionErrorKm) {
       best = { tle1: tle.line1, tle2: tle.line2, positionErrorKm, iterations: iteration };
     }

@@ -172,6 +172,29 @@ The documentation covers:
 - `docs:dev` serves the VitePress documentation site locally; `docs:build` builds it.
 - `bench` builds the package and runs the benchmarks in `benchmark/`.
 
+### Mutation testing
+
+Use Node 24 (see `.nvmrc`) and run Stryker from the OOTK root. It changes one expression at a
+time in a temporary copy and checks whether a test fails. Start with a focused run:
+
+```bash
+pnpm exec stryker run stryker.time.config.mjs
+```
+
+The time configuration limits Vitest discovery to `src/time`. For one file with its related
+tests across the project, use `pnpm exec stryker run --mutate src/time/EpochGPS.ts`.
+Avoid `--testFiles` with Stryker 10.1.1 because it can activate mutations after module
+initialization and report false survivors for static fields.
+
+The unfiltered `pnpm exec stryker run` targets the library
+except tests, declarations, external wrappers and local fetch code. Allow substantially more
+time for that run. Mutation testing is separate from `pnpm test`.
+
+Open `reports/mutation/mutation.html` or read `reports/mutation/mutation.json` after each run.
+For a surviving mutation, find an input where the changed expression would give a different
+public result and assert the expected value. Check uncovered code against the selected test
+files before adding tests. Some mutations are equivalent for all valid inputs.
+
 ## :man_teacher: Contributing
 
 This repo follows [Gitflow Workflow](https://www.atlassian.com/git/tutorials/comparing-workflows/gitflow-workflow).

@@ -30,17 +30,27 @@ describe('EpochGPS', () => {
     expect(epoch.toUTC()).toMatchSnapshot();
   });
 
-  // Error handling
-  it('should throw an error if week is negative', () => {
-    expect(() => new EpochGPS(-1, 5)).toThrow('GPS week must be non-negative');
+  it('accepts GPS week zero and fractional seconds up to the next week', () => {
+    expect(new EpochGPS(0, 0).toUTC().toDateTime().toISOString()).toBe('1980-01-06T00:00:00.000Z');
+    expect(new EpochGPS(0, 604799.75).toUTC().toDateTime().toISOString()).toBe('1980-01-12T23:59:59.750Z');
   });
 
-  it('should throw an error if seconds is negative', () => {
-    expect(() => new EpochGPS(1, -1)).toThrow('GPS seconds must be between 0 and 604799');
+  it.each([-1, 0.5, NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1])('rejects invalid week %s', (week) => {
+    expect(() => new EpochGPS(week, 0)).toThrow(expect.objectContaining({
+      name: 'ValidationError',
+      message: 'GPS week must be a non-negative safe integer',
+      field: 'week',
+      value: week,
+    }));
   });
 
-  it('should throw an error if seconds is greater than or equal to seconds per week', () => {
-    expect(() => new EpochGPS(1, 604800)).toThrow('GPS seconds must be between 0 and 604799');
+  it.each([-0.01, 604800, 604801, NaN, Infinity, -Infinity])('rejects invalid seconds %s', (seconds) => {
+    expect(() => new EpochGPS(0, seconds)).toThrow(expect.objectContaining({
+      name: 'ValidationError',
+      message: 'GPS seconds must be in [0, 604800)',
+      field: 'seconds',
+      value: seconds,
+    }));
   });
 
   // week10Bit rollover
