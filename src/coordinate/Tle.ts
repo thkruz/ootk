@@ -92,6 +92,12 @@ export class Tle {
   private static readonly elsetNum_ = new TleFormatData(65, 68);
   /** The ephemeris type field. */
   private static readonly ephemerisType_ = new TleFormatData(63, 63);
+  /**
+   * Accept ephemeris type 4 (SGP4-XP) TLEs. Off by default: the TypeScript SGP4 cannot propagate them, so only
+   * turn this on once an SGP4-XP wasm backend is active (`Sgp4.useWasmBackend` with an `Sgp4XpWasm`), which
+   * propagates from the raw TLE lines.
+   */
+  static allowXpEphemeris = false;
   /** The epoch day field. */
   private static readonly epochDay_ = new TleFormatData(21, 32);
   /** The epoch year field. */
@@ -121,10 +127,13 @@ export class Tle {
   /** The satellite number field. */
   private static readonly satNum_ = new TleFormatData(3, 7);
 
+  /** Default for newly constructed TLEs, including Satellite.toTle(). Set once per worker before parsing. Explicit modes take precedence. */
+  static defaultOpsMode: Sgp4OpsMode = Sgp4OpsMode.AFSPC;
+
   constructor(
     line1: string,
     line2: string,
-    opsMode: Sgp4OpsMode = Sgp4OpsMode.AFSPC,
+    opsMode: Sgp4OpsMode = Tle.defaultOpsMode,
     gravConst: Sgp4GravConstants = Sgp4GravConstants.wgs72,
   ) {
     this.line1 = line1 as TleLine1;
@@ -540,12 +549,15 @@ export class Tle {
    * format in JavaScript or TypeScript, so it is rejected explicitly. Any other value is treated as malformed.
    * @example 0
    * @param tleLine1 The first line of the Tle to parse.
-   * @returns The ephemeris type (0 or 1).
+   * @returns The ephemeris type (0 or 1, or 4 when {@link Tle.allowXpEphemeris} is on).
    */
-  static ephemerisType(tleLine1: TleLine1): 0 | 1 {
+  static ephemerisType(tleLine1: TleLine1): 0 | 1 | 4 {
     const ephemerisType = parseInt(tleLine1.substring(Tle.ephemerisType_.start, Tle.ephemerisType_.stop));
 
     if (ephemerisType === 4) {
+      if (Tle.allowXpEphemeris) {
+        return 4;
+      }
       throw new ParseError('SGP4-XP ephemeris type is not supported', 'TLE');
     }
 

@@ -157,6 +157,7 @@ exports[`Export Snapshot > should export the expected public API surface 1`] = `
   "gasInstantaneousAttenuation",
   "gasSlantAttenuation",
   "gasSpecificAttenuation",
+  "GaussIOD",
   "Geodetic",
   "geodeticLatitudeRad",
   "geodeticSurfaceNormal",

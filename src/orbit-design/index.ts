@@ -16,7 +16,11 @@
  */
 
 export { LaunchTrajectoryGenerator } from './LaunchTrajectoryGenerator';
-export type { LaunchTrajectoryConfig } from './LaunchTrajectoryGenerator';
+export type {
+  LaunchTrajectoryConfig,
+  LaunchTrajectoryResult,
+  PlaneChangeConfig,
+} from './LaunchTrajectoryGenerator';
 export { LaunchWindowFinder } from './LaunchWindow';
 export type { LaunchWindowOptions, LaunchWindowResult } from './LaunchWindow';
 export { groundTrackStateVector, perigeeSpeed, semimajorAxisFromMeanMotion } from './GroundTrackStateVector';

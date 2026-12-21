@@ -57,6 +57,9 @@ export function parseDiff(diff: string, prefix = ''): ChangedMap {
 
         if (count > 0) {
           map.get(current)!.push({ start, end: start + count - 1 });
+        } else {
+          // Deletion only: git gives the new-side line before the cut; mark it and the line after.
+          map.get(current)!.push({ start: Math.max(1, start), end: start + 1 });
         }
       }
     }
