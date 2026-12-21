@@ -126,13 +126,12 @@ describe('SGP4 propagation (properties)', () => {
    * a synchronous (1.0 rev/day), zero-eccentricity, zero-inclination TLE (SDP4 resonance branch). Position at tsince = 0 and at
    * tsince = 0.6 s differ by 36 m more than v * dt: every position at tsince > 0 sits on a line shifted by about -36 m
    * in y relative to tsince <= 0. satellite.js 7.1 on the same TLE is smooth (y 4.7389, 7.8108, 10.8827 at 0, 1, 2 s;
-   * ootk gives 4.7389, 7.7743, 10.8462), so ootk's SDP4 resonance path differs from the reference. Cause not located.
-   * Python sgp4 2.27 (WGS72) is also smooth: y = 4.738757, 4.738941, 4.739126, 4.923255 km at tsince = -1e-6, 0, +1e-6, +1e-3 min.
-   * ootk gives 4.738757, 4.738941, 4.702625, 4.886754 km: the jump of about -0.0364 km in y (and about +4e-6 km in x) appears
-   * at the first positive tsince, so it is an ootk bug, not an SGP4 singularity. Not fixed in the quality-gates change.
-   * Kept as it.fails so a fix flips it.
+   * ootk gives 4.7389, 7.7743, 10.8462), but the operation modes differ.
+   * Python sgp4 2.27 (WGS72) agrees with both modes at +1 s: AFSPC y = 7.774328484 km, improved y = 7.810828946 km.
+   * The AFSPC discontinuity is shared with the reference implementation. Keep this expected failure for the
+   * continuity property of the historical Tle default.
    */
-  it.fails('position is continuous across the epoch for a 1 rev/day zero-inclination TLE', () => {
+  it.fails('AFSPC position is continuous across the epoch for a 1 rev/day zero-inclination TLE', () => {
     const tle = new Tle(
       '1 00005U 24001A   24100.50000000  .00000000  00000+0  00000+0 0  9992' as TleLine1,
       '2 00005   0.0000   0.0000 0000000   0.0000   0.0000 01.00000000    08' as TleLine2,

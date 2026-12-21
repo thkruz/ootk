@@ -127,10 +127,13 @@ export class Tle {
   /** The satellite number field. */
   private static readonly satNum_ = new TleFormatData(3, 7);
 
+  /** Default for newly constructed TLEs, including Satellite.toTle(). Set once per worker before parsing. Explicit modes take precedence. */
+  static defaultOpsMode: Sgp4OpsMode = Sgp4OpsMode.AFSPC;
+
   constructor(
     line1: string,
     line2: string,
-    opsMode: Sgp4OpsMode = Sgp4OpsMode.AFSPC,
+    opsMode: Sgp4OpsMode = Tle.defaultOpsMode,
     gravConst: Sgp4GravConstants = Sgp4GravConstants.wgs72,
   ) {
     this.line1 = line1 as TleLine1;

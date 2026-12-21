@@ -1,4 +1,4 @@
-import { ClassicalElements, EpochUTC, Kilometers, Radians, Tle, TleLine1, TleLine2, ValidationError } from '../../main';
+import { ClassicalElements, EpochUTC, Kilometers, Radians, Seconds, Sgp4OpsMode, Tle, TleLine1, TleLine2, ValidationError } from '../../main';
 
 describe('Tle', () => {
   let tle: Tle;
@@ -12,6 +12,25 @@ describe('Tle', () => {
 
     exampleDate = new Date(mockExampleDate.getTime());
     tle = new Tle(tle1, tle2);
+  });
+
+  it('honors the application default for new TLEs without changing existing or explicitly configured records', () => {
+    // #76, WGS72 TEME y at +1 second from python-sgp4 2.27 with each matching operation mode.
+    const l1 = '1 00005U 24001A   24100.50000000  .00000000  00000+0  00000+0 0  9992';
+    const l2 = '2 00005   0.0000   0.0000 0000000   0.0000   0.0000 01.00000000    08';
+    const y = (record: Tle) => record.propagate(record.epoch.roll(1 as Seconds)).position.y;
+    const original = Tle.defaultOpsMode;
+    const existing = new Tle(l1, l2);
+
+    try {
+      expect(original).toBe(Sgp4OpsMode.AFSPC);
+      Tle.defaultOpsMode = Sgp4OpsMode.IMPROVED;
+      expect(y(new Tle(l1, l2))).toBeCloseTo(7.810828946, 6);
+      expect(y(new Tle(l1, l2, Sgp4OpsMode.AFSPC))).toBeCloseTo(7.774328484, 6);
+      expect(y(existing)).toBeCloseTo(7.774328484, 6);
+    } finally {
+      Tle.defaultOpsMode = original;
+    }
   });
 
   // toString
