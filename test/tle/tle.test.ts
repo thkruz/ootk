@@ -361,6 +361,16 @@ describe('ephemerisType leniency', () => {
     expect(() => Tle.ephemerisType(withType('4'))).toThrow(/SGP4-XP/u);
   });
 
+  it('accepts SGP4-XP (type 4) only while allowXpEphemeris is on', () => {
+    try {
+      Tle.allowXpEphemeris = true;
+      expect(Tle.ephemerisType(withType('4'))).toBe(4);
+    } finally {
+      Tle.allowXpEphemeris = false;
+    }
+    expect(() => Tle.ephemerisType(withType('4'))).toThrow(/SGP4-XP/u);
+  });
+
   it('rejects other values as invalid', () => {
     expect(() => Tle.ephemerisType(withType('2'))).toThrow(/Invalid ephemeris type/u);
     expect(() => Tle.ephemerisType(withType('3'))).toThrow(/Invalid ephemeris type/u);

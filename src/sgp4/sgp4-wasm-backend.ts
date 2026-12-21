@@ -382,6 +382,23 @@ const ensureSatKey_ = (wasm: Sgp4WasmBackendLike, satrec: WasmTaggedSatrec): big
   return entry.key;
 };
 
+/** Whether the satrec came from an SGP4-XP (ephemeris type 4) TLE. */
+const isXpSatrec_ = (satrec: SatelliteRecord): boolean => (satrec as WasmTaggedSatrec).wasmTleLine1?.charAt(62) === '4';
+
+/**
+ * SGP4-XP elements cannot be propagated by the TypeScript SGP4, so a type 4
+ * satrec with no wasm satKey fails instead of falling back to wrong positions.
+ * @param satrec Satellite record.
+ * @param tsince Minutes since the TLE epoch.
+ * @returns A failed state with `satrec.error` set to `WASM_PROPAGATION_FAILED`.
+ */
+const xpUnsupported_ = (satrec: SatelliteRecord, tsince: number): StateVectorSgp4 => {
+  satrec.t = tsince;
+  satrec.error = Sgp4ErrorCode.WASM_PROPAGATION_FAILED;
+
+  return { position: false, velocity: false };
+};
+
 /**
  * Attempts to propagate via the wasm backend. Returns `null` when the TS
  * implementation should run instead (backend inactive, satrec has no TLE
@@ -401,14 +418,18 @@ export const tryPropagateWasm = (satrec: SatelliteRecord, tsince: number): State
    * satrec.init is true during sgp4init_'s internal zero-epoch propagation,
    * which initializes the TS satrec state and must never route to wasm.
    */
-  if (!backend || satrec.init) {
+  if (satrec.init) {
     return null;
+  }
+
+  if (!backend) {
+    return isXpSatrec_(satrec) ? xpUnsupported_(satrec, tsince) : null;
   }
 
   const satKey = ensureSatKey_(backend, satrec as WasmTaggedSatrec);
 
   if (satKey === null) {
-    return null;
+    return isXpSatrec_(satrec) ? xpUnsupported_(satrec, tsince) : null;
   }
 
   const result = backend.propagateOnePosVelFast(satKey, tsince);
