@@ -3,7 +3,25 @@
 This is an automatic changelog that automatically records all changes made to the project. Generated from Git commit
 messages, it details updates like bug fixes and new features, providing a clear history of the project's development.
 
+#### [v8.4.0](https://github.com/thkruz/ootk/compare/v8.3.1...v8.4.0)
+
+- Release OOTK with SGP4-XP parsing, GaussIOD and launch trajectory exports [`#68`](https://github.com/thkruz/ootk/pull/68)
+- feat(tle): allow applications to select improved SGP4 by default [`#78`](https://github.com/thkruz/ootk/pull/78)
+- feat(exports): expose GaussIOD and launch trajectory types [`#77`](https://github.com/thkruz/ootk/pull/77)
+- fix(gates): deletion-only edits and DRY prune bound (Codex on #74) [`#75`](https://github.com/thkruz/ootk/pull/75)
+- chore: back-merge main into develop (quality gates from #69) [`#74`](https://github.com/thkruz/ootk/pull/74)
+- feat(tle): opt-in parsing of SGP4-XP (type 4) element sets [`#73`](https://github.com/thkruz/ootk/pull/73)
+- feat(tle): let applications select the default SGP4 operation mode [`4ac8489`](https://github.com/thkruz/ootk/commit/4ac8489b476ea5a46a7bcfec77d6f1849963eb61)
+- build(deps): require patched Vite 7.3.8 for docs and tests [`977c221`](https://github.com/thkruz/ootk/commit/977c221f1d75c0c089cf05c99e3c05e3039616fc)
+- chore(merge): :twisted_rightwards_arrows: merge develop into hardening [`3686d32`](https://github.com/thkruz/ootk/commit/3686d32b71838097b06a52a2d80c9c9b906ae9d2)
+- fix(sgp4): :bug: fail SGP4-XP propagation instead of falling back to classic SGP4 [`2120fb6`](https://github.com/thkruz/ootk/commit/2120fb658d6ebe39d5b87ec5a62a34e7026aff46)
+- feat(tle): :sparkles: opt-in parsing of SGP4-XP (type 4) element sets via Tle.allowXpEphemeris [`76b2a93`](https://github.com/thkruz/ootk/commit/76b2a93d4246aeaeafa329f7b8294bcaf2fc64d7)
+- fix(gates): :bug: count deletion-only edits as changes and keep the DRY prune bound conservative [`64ff443`](https://github.com/thkruz/ootk/commit/64ff4431f7004598f30bac9087c751cfab3ee6ae)
+- feat(exports): :sparkles: export GaussIOD and launch trajectory result types from the barrel [`adf48e7`](https://github.com/thkruz/ootk/commit/adf48e73f35c75c5d33af980bbf35a2a7089fb2c)
+
 #### [v8.3.1](https://github.com/thkruz/ootk/compare/v8.3.0...v8.3.1)
+
+> 16 December 2026 
 
 - chore(gates): add quality gates, mutation runner and property tests [`#69`](https://github.com/thkruz/ootk/pull/69)
 - fix(iod): Gooding long-way convergence and load-sensitive tests [`#72`](https://github.com/thkruz/ootk/pull/72)
@@ -12,14 +30,15 @@ messages, it details updates like bug fixes and new features, providing a clear 
 - test(integration): raise the integration suite test limit to 30 s [`#67`](https://github.com/thkruz/ootk/pull/67)
 - Increase 28-day accuracy test timeout to 120 seconds [`#66`](https://github.com/thkruz/ootk/pull/66)
 - test(propagator): raise the 28-day accuracy test limit to 120 s [`#65`](https://github.com/thkruz/ootk/pull/65)
-- chore(gates): :fire: remove ported mutation runner, OOTK uses Stryker [`1165b8c`](https://github.com/thkruz/ootk/commit/1165b8cdf4cac2bf2f3be8444a8073fd99068710)
-- chore(gates): :twisted_rightwards_arrows: merge origin/develop [`2498269`](https://github.com/thkruz/ootk/commit/24982695e6579e9135a72f1cd3644a65b78b627a)
 - test: :white_check_mark: add mutation-hardening tests across all modules [`63ef3e6`](https://github.com/thkruz/ootk/commit/63ef3e67aaa8ee7529846c317ba787785a61a3ef)
 - chore(gates): add code quality gates and fast-check property tests [`f3bbcb1`](https://github.com/thkruz/ootk/commit/f3bbcb1ec7c9a33d7c5cbad9d7d0c94c9ab05959)
+- chore(gates): :fire: remove ported mutation runner, OOTK uses Stryker [`1165b8c`](https://github.com/thkruz/ootk/commit/1165b8cdf4cac2bf2f3be8444a8073fd99068710)
 - test: :white_check_mark: mutation follow-ups for conjunction, breakup, scheduling and Gooding IOD; drop ts-expect-error [`bd90135`](https://github.com/thkruz/ootk/commit/bd901356bc763a13b619edc710dd9d3200537261)
 - chore(gates): :wrench: port the mutation runner and restore the mutate branch in run.ts [`adc4403`](https://github.com/thkruz/ootk/commit/adc4403b8ec096ca81e58b76273ac04519064022)
 - chore(gates): :wrench: port mutant generation, test map and coverage map libs from keeptrack-space [`d030415`](https://github.com/thkruz/ootk/commit/d030415bc201ac0cd89064f65f119e4886792a3b)
 - fix(iod): :bug: fix Gooding long-way convergence, degenerate geometry, and load-sensitive tests [`2ad227a`](https://github.com/thkruz/ootk/commit/2ad227a468a481b8fa6e92cbf83257d6f3fe46d0)
+- chore(release): :wrench: 8.3.1 [skip ci] [`ad24fea`](https://github.com/thkruz/ootk/commit/ad24fead8c38a0d8ff7fcfa06228148f25530e56)
+- chore(gates): :twisted_rightwards_arrows: merge origin/develop [`2498269`](https://github.com/thkruz/ootk/commit/24982695e6579e9135a72f1cd3644a65b78b627a)
 - fix: :bug: fix 11 defects found by mutation testing [`9fb9ead`](https://github.com/thkruz/ootk/commit/9fb9eadc6fe69bec79fcb8c30c6db5d1ce539882)
 - test(time): :white_check_mark: add Stryker mutation testing and harden EpochGPS validation [`6432c8b`](https://github.com/thkruz/ootk/commit/6432c8b58e10cfad73860df983485831eeadd0f8)
 - test(exports): :white_check_mark: add mutation test for the public export surface [`05230a1`](https://github.com/thkruz/ootk/commit/05230a168b5a8025dc001818983858a302e1ec62)
