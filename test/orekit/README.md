@@ -1,0 +1,42 @@
+# Orekit comparison
+
+The normal OOTK test suite reads checked-in numeric fixtures. It requires no Java installation, network or Orekit runtime. These are our tests against independent outputs, with no Java libraries in the npm package.
+
+## Reproduce
+
+- Run `pnpm exec vitest run test/orekit/orekit.test.ts` from the repository root.
+- To refresh the fixtures, use JDK 21 and Node 24. Run `node test/orekit/generate.mjs` and review the diff before committing. The generator caches [Orekit 14.0](https://repo.maven.apache.org/maven2/org/orekit/orekit/14.0/) and Hipparchus 5.0 in a temporary directory. Override with `OREKIT_CACHE` for offline runs. Each jar is checked against sha256.json. Both projects use Apache-2.0. Never commit the jars.
+- Generate.java reads TLE lines only. It never reads OOTK positions or velocities. TLE input comes from the existing Python SGP4 corpus and the synthetic #76 case. Orekit computes the answers in a separate process. The generator converts SI distances and velocities to km and km/s. The UTC step table uses the [IERS leap-second history](https://hpiers.obspm.fr/iers/bul/bulc/Leap_Second.dat) from 1972 onward. Do not use it for pre-1972 UTC.
+
+## Measured scope at OOTK 8.4.0
+
+| Comparison | Inputs and tolerance | Result |
+| --- | --- | --- |
+| SGP4 and SDP4 | Ten WGS72 TLEs, improved mode, native TEME. Seven offsets from -6 h to +24 h each, including 1 ms and 1 s. Limits 1 mm and 1 micrometre/s | Maximum position residual 0.026 mm, velocity below 0.005 micrometres/s. Includes LEO, Molniya, GPS and GEO |
+| Exactly circular synchronous orbit | Seven additional points on #76 | **Known difference** of 42.24 to 84.48 m, detailed below |
+| Keplerian elements and propagation | Five elliptic orbits from e=0 through e=0.92, five offsets each, common inertial axes, GM 398600.4415 km³/s². Limits 0.1 mm and 1e-7 m/s | 25 state comparisons passed. This does not validate an inertial frame conversion |
+| Numerical propagation | RK4 with 5 s steps under point gravity versus Orekit analytical Kepler motion. Limits 0.1 m and 0.0001 m/s | 15 forward or backward comparisons passed. No perturbing forces included |
+| Station geometry | WGS84 radius 6378.137 km and inverse flattening 298.257223563. Seven sites including polar, date-line and negative heights. Common fixed axes, target (6500, -2200, 3900) km | Cartesian position, range and topocentric azimuth/elevation passed within 1e-8 km or degrees. No Earth rotation model tested |
+| Time | Five UTC midnights from the GPS epoch through 2024, including both sides of the 2016 leap second | GPS elapsed seconds and TT minus UTC agreed within 1 microsecond. No test at 23:59:60 |
+
+### Two different effects on #76
+
+1. The 36 m jump immediately after epoch is operation-mode dependent. In WGS72 at +1 s, OOTK and python-sgp4 2.27 give TEME y = 7.774328484 km in AFSPC mode and 7.810828946 km in improved mode. The Tle test pins these values. Always match modes before comparing implementations.
+2. The remaining Orekit difference occurs even with improved mode. OOTK floors mean eccentricity at 1e-6 in src/sgp4/sgp4.ts. In Orekit 14.0 the near-Earth SGP4 class applies this floor, while SDP4 carries em into e without it. In a local control build, replacing only that assignment with a zero floor reduced the worst residual across all seven samples to less than 1 micrometre. Production retains the Vallado behavior. The comparison tracks a separate residual band so this distinction stays visible. Reassess that band if the policy changes.
+
+## Capabilities still to compare
+
+This is an inventory of selected capabilities, not a claim of library-wide parity. Compare the [Orekit source](https://github.com/CS-SI/Orekit/tree/14.0/src/main/java/org/orekit) and the OOTK source directories below. A shared capability name does not establish matching models or accuracy.
+
+| Area | OOTK evidence | Outstanding Orekit comparison or gap |
+| --- | --- | --- |
+| Propagation | src/propagator, src/sgp4 | No equivalent found for DSSTPropagator, BrouwerLyddanePropagator or CR3BPSystem |
+| Frames and Earth orientation | src/coordinate, src/transforms, src/time | TEME to ITRF with matched IERS conventions, UT1, EOPHistory, polar motion and leap transitions untested |
+| Forces and events | src/force, src/body | Gravity harmonics, third bodies, drag, SRP, eclipse timing and station access untested. No NRLMSISE00 implementation found |
+| Orbit determination | src/orbit-determination | Compare Gauss, Gooding, Lambert and batch fits on common measurements. No equivalent sequential KalmanEstimator found |
+| Navigation | src/gnss | Signal, receiver and DOP tools exist. No equivalent GNSSPropagator for broadcast navigation messages or RINEX observation parser found |
+| Data exchange | src/parsers | OEM, OMM and CDM exist but need independent interoperability tests. No equivalent SP3, TDM or OPM parser found |
+| Attitude and uncertainty | src/operations, src/covariance, src/conjunction | Compare attitude laws, covariance frame changes, state transitions and encounter probabilities separately |
+
+For each extension, record the input data version, model options, reference axes, time scale, units, comparison interval and physical tolerances. Keep model differences separate from agreement tests.
+

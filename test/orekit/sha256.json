@@ -1,0 +1,10 @@
+{
+  "hipparchus-core": "41a39ee4d14fd11870a7eb3a3eeafd1a6e05e831b97680f7c7ecab83f747a68c",
+  "hipparchus-filtering": "5a6200d0e578cf4deb886acb5ecf24fbd8ad845775fc1efc16ce3aa2a8f0e910",
+  "hipparchus-fitting": "08f05fe27574ba4034490f49d8dbef2a4fb8c639b497e13b0e7d172524fb7128",
+  "hipparchus-geometry": "1d01dd6c572fd18a36a1b14501d79947abe48791af8c3361b84c161e588e665e",
+  "hipparchus-ode": "0a9c671777fdaf6170b39c3771f2c3a31ec84e31206a56cb9c4bb69e3b790b4a",
+  "hipparchus-optim": "6a4e4a5ee22bc49a8a13a6f2fc0c0f8629484a22943a2435f6a09582e1a04047",
+  "hipparchus-stat": "cd42245ecc91e581d5b7d770930d08b75ff1d91e70f14a0193b2712c0a68dc93",
+  "orekit": "14a2095c1b946b1e320bd8a73cade00b14f2802a3dd06cc81aef3316b822b00f"
+}
