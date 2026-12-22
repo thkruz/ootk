@@ -189,7 +189,35 @@ console.log(`Lat: ${geodetic.latDeg}°, Lon: ${geodetic.lonDeg}°, Alt: ${geodet
 
 ---
 
+#### Optional Earth orientation
+
+Pass observed values for the UTC instant of the state. The example uses IERS 20 C04 at MJD 57754. Replace these values for any other epoch.
+
+```typescript
+import { type EarthOrientation, type J2000 } from 'ootk';
+
+// Input state at 2017-01-01T00:00:00Z
+function convert(state: J2000) {
+  const eop: EarthOrientation = {
+    dut1Seconds: 0.591287, // UT1 minus UTC
+    xpArcsec: 0.080549,    // Greenwich meridian
+    ypArcsec: 0.263128,    // 90 degrees west
+  };
+  const fixed = state.toITRF(eop);
+  const inertial = fixed.toJ2000(eop);
+  return { fixed, inertial };
+}
+```
+
+Each field is optional and defaults to zero. Supply the same values on the inverse conversion. States retain their original epoch and do not store the options. Callers supply or interpolate the observations. Take account of leap steps in UT1−UTC when interpolating.
+
+The same options work with `ITRF.rotateToJ2000(vector, epoch, eop)`, `Satellite.toITRF(date, eop)`, `Satellite.toGeodetic(date, eop)`, `EphemerisSatellite.toITRF(date, eop)`, `GroundObject.toJ2000(date, eop)` and `DynamicGroundObject.getJ2000(date, eop)`. They apply to that conversion only. The fast `ecef()` and `lla()` methods and OEM import behavior are unchanged.
+
+UT1 adjusts sidereal rotation. TT still drives precession and nutation. Polar motion rotates both position and velocity after the Earth-spin velocity correction. The model uses constant spin, zero TIO locator s′ and no pole rates, celestial pole offsets or length-of-day corrections.
+
 ### Geodetic
+
+`Geodetic.toITRF()`, `ITRF.toGeodetic()` and `lla2ecef()` use WGS84 (6378.137 km, inverse flattening 298.257223563). `ITRF.height` and `ITRF.alt` measure radial height. For ellipsoidal height along the surface normal use `ITRF.toGeodetic().alt`. Gravity and perturbations retain their model reference radius of 6378.1363 km.
 
 **Geodetic** coordinates represent positions on or near Earth's surface using latitude, longitude, and altitude.
 
@@ -197,7 +225,7 @@ console.log(`Lat: ${geodetic.latDeg}°, Lon: ${geodetic.lonDeg}°, Alt: ${geodet
 
 - **Latitude**: Angle from equatorial plane (-90° to +90°)
 - **Longitude**: Angle from prime meridian (-180° to +180°)
-- **Altitude**: Height above the WGS84 reference ellipsoid
+- **Altitude**: Height above the reference ellipsoid used for the conversion
 
 #### When to Use
 
@@ -216,7 +244,7 @@ import { Degrees, EpochUTC, Geodetic, Kilometers } from 'ootk';
 const groundStation = Geodetic.fromDegrees(
   41.754785 as Degrees, // latitude
   -70.539151 as Degrees, // longitude
-  0.060966 as Kilometers, // altitude above the WGS84 ellipsoid
+  0.060966 as Kilometers, // ellipsoidal height
 );
 
 // Convert to ITRF for calculations (an Earth-fixed state needs an epoch)
@@ -792,8 +820,7 @@ const geodetic = satellite.toGeodetic(date);
 ```
 
 - Transformation chain: TEME → J2000 → ITRF (IAU 1976 precession, the full 106-term IAU 1980 nutation, GAST)
-- Also no polar motion (so the result is strictly PEF rather than ITRF) and no UT1-UTC correction
-- In practice the two paths agree closely: for the ISS example above, `ecef()` and `toITRF()` differ by 2.4 cm and `lla()` and `toGeodetic()` by under 1 m in altitude. Both are limited by the missing UT1-UTC (up to 0.9 s, about 420 m along the equator) and polar motion (about 10 m), not by the choice of path
+- Defaults to UT1 = UTC and zero polar motion. Pass [Earth orientation](#optional-earth-orientation) as the second argument to apply corrections.
 - Use it when you need `J2000`/`ITRF` objects to feed other ootk APIs
 
 ### Low-Level Transform Functions

@@ -15,3 +15,4 @@
 // Re-exported from ./frames (co-located with StateVector to avoid an
 // extends-crossing load-order cycle). See ./frames for details.
 export { ITRF } from './frames';
+export type { EarthOrientation } from './frames';

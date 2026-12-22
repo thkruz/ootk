@@ -23,6 +23,7 @@
 
 import { Geodetic } from '../coordinate/Geodetic';
 import { J2000 } from '../coordinate/J2000';
+import type { EarthOrientation } from '../coordinate/ITRF';
 import { DEG2RAD } from '../utils/constants';
 import { Degrees, EcefVec3, Kilometers, LlaVec3, Radians, RaeVec3, SpaceObjectType, TemeVec3 } from '../types/types';
 import { calcGmst, ecef2eci, llaRad2ecef } from '../transforms/transforms';
@@ -79,7 +80,7 @@ export abstract class GroundObject extends BaseObject {
 
   /**
    * Calculates ECEF position at a given time.
-   * @variation optimized version of this.toGeodetic().toITRF().position;
+   * Uses the same WGS84 ellipsoid as Geodetic.toITRF().
    * @returns The ECEF position vector of the ground object.
    */
   ecef(): EcefVec3<Kilometers> {
@@ -185,15 +186,15 @@ export abstract class GroundObject extends BaseObject {
   /**
    * Converts the ground position to J2000 inertial coordinates.
    *
-   * The site is placed on the WGS84 ellipsoid in ITRF and rotated into J2000 with the full
+   * The site uses the Geodetic ellipsoid in ITRF and rotates into J2000 with the full
    * precession, nutation and sidereal-time chain ({@link ITRF.toJ2000}), so it is in the same
    * frame as `Satellite.toJ2000()`. The velocity is the Earth-rotation velocity (omega x r,
    * ~0.46 km/s at the equator): a ground site is fixed in ITRF, not in inertial space.
    * @param date - The date for the conversion (defaults to now)
    * @returns J2000 state vector
    */
-  toJ2000(date: Date = new Date()): J2000 {
-    return this.toGeodetic().toITRF(EpochUTC.fromDateTime(date)).toJ2000();
+  toJ2000(date: Date = new Date(), eop?: EarthOrientation): J2000 {
+    return this.toGeodetic().toITRF(EpochUTC.fromDateTime(date)).toJ2000(eop);
   }
 
   // ==================== Component Management ====================

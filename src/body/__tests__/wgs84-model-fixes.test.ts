@@ -9,9 +9,12 @@ import {
   Antenna,
   Decibels,
   DEG2RAD,
+  Earth,
   EpochUTC,
   Hertz,
+  ITRF,
   Kilometers,
+  KilometersPerSecond,
   RepeatGroundTrack,
   secondsPerDay,
   Sun,
@@ -24,6 +27,29 @@ import {
 } from '../../main';
 
 const km = (x: number, y: number, z: number) => new Vector3D(x as Kilometers, y as Kilometers, z as Kilometers);
+
+describe('WGS84 geometry and gravity reference radii', () => {
+  const epoch = EpochUTC.fromDateTime(new Date('2024-01-01T00:00:00Z'));
+  const a = 6378.137;
+  const b = a * (1 - 1 / 298.257223563);
+
+  it.each([[a, 0], [0, -b], [a / Math.sqrt(2), b / Math.sqrt(2)]])(
+    'measures radial height along the ray through (%s, 0, %s) km', (x, z) => {
+      const scale = 1 + 400 / Math.hypot(x, z);
+      const state = new ITRF(epoch, km(x * scale, 0, z * scale), Vector3D.origin as Vector3D<KilometersPerSecond>);
+
+      expect(Math.abs(state.height - 400)).toBeLessThan(1e-6);
+      expect(Math.abs(state.alt - 400)).toBeLessThan(1e-6);
+    },
+  );
+
+  it('uses the WGS84 equator for apparent diameter while retaining the dynamics radius', () => {
+    const angle = Earth.diameter(km(7000, 0, 0));
+
+    expect(Math.abs(7000 * Math.sin(angle / 2) - a)).toBeLessThan(1e-6);
+    expect(Earth.radiusEquator).toBe(6378.1363);
+  });
+});
 
 describe('SunBody shadow against the WGS84 ellipsoid', () => {
   const epoch = EpochUTC.fromDateTime(new Date('2026-03-20T12:00:00Z'));

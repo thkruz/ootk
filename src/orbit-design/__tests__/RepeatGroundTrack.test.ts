@@ -271,9 +271,9 @@ describe('RepeatGroundTrack', () => {
         for (const result of results) {
           expect(result.groundTrackSpacing).toBeGreaterThan(0);
           // Ground track spacing at equator = Earth circumference / revs
-          const expectedSpacing = (2 * Math.PI * Earth.radiusEquator) / result.revolutions;
+          const expectedSpacing = (2 * Math.PI * 6378.137) / result.revolutions;
 
-          expect(result.groundTrackSpacing).toBeCloseTo(expectedSpacing, 0);
+          expect(Math.abs(result.groundTrackSpacing - expectedSpacing)).toBeLessThan(1e-6);
         }
       });
     });

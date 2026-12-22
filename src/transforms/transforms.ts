@@ -1,5 +1,5 @@
 import { ValidationError } from '../errors';
-import { DEG2RAD, PI, RAD2DEG, TAU } from '../utils/constants';
+import { DEG2RAD, PI, RAD2DEG, TAU, WGS84_A, WGS84_E2 } from '../utils/constants';
 import { Degrees, EcefVec3, EnuVec3, GreenwichMeanSiderealTime, Kilometers, LlaVec3, Radians, RaeVec3, RfVec3, RuvVec3, SezVec3, TemeVec3 } from '../types/types';
 import { Earth } from '../body/Earth';
 import { Sgp4 } from '../sgp4/sgp4';
@@ -97,11 +97,9 @@ export function eci2ecef<T extends number>(eci: TemeVec3<T>, gmst: number): Ecef
  */
 export function eci2lla(eci: TemeVec3, gmst: number): LlaVec3<Degrees, Kilometers> {
   // http://www.celestrak.com/columns/v02n03/
-  const a = 6378.137;
-  const b = 6356.7523142;
+  const a = WGS84_A;
   const R = Math.sqrt(eci.x * eci.x + eci.y * eci.y);
-  const f = (a - b) / a;
-  const e2 = 2 * f - f * f;
+  const e2 = WGS84_E2;
 
   let lon = Math.atan2(eci.y, eci.x) - gmst;
 
@@ -140,9 +138,8 @@ export function eci2lla(eci: TemeVec3, gmst: number): LlaVec3<Degrees, Kilometer
 export function llaRad2ecef<AltitudeUnits extends number>(lla: LlaVec3<Radians, AltitudeUnits>): EcefVec3<AltitudeUnits> {
   const { lon, lat, alt } = lla;
 
-  const a = 6378.137 as Kilometers;
-  const f = 1 / 298.257223563;
-  const e2 = 2 * f - f * f;
+  const a = WGS84_A;
+  const e2 = WGS84_E2;
   const N = a / Math.sqrt(1 - e2 * Math.sin(lat) ** 2);
 
   const x = (N + alt) * Math.cos(lat) * Math.cos(lon);

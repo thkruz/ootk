@@ -72,8 +72,6 @@ UTC ──(+leap seconds)──► TAI ──(+32.184s)──► TT ──(+rela
 - As an intermediate for UTC ↔ TT conversions
 
 ### Use EpochTT when
-- Calculating Earth precession and nutation (ootk does not model polar motion)
-- Calculating Earth precession, nutation, or polar motion
 - Evaluating precession and nutation series (IERS Earth Orientation Parameters themselves are tabulated by UTC MJD, not TT)
 - Working with astronomical almanacs
 - Satellite force modeling that references Earth orientation
@@ -200,7 +198,7 @@ const mjdGsfc = epoch.toMjdGsfc();
 
 ## Sidereal Time
 
-EpochUTC provides Greenwich Mean Sidereal Time (GMST, IAU 1982), essential for converting between Earth-fixed and inertial reference frames. UTC stands in for UT1 (no DUT1 correction, so up to 0.9 s or about 420 m of rotation at the equator):
+EpochUTC computes Greenwich Mean Sidereal Time (GMST, IAU 1982). By default UT1 equals UTC. Pass UT1 minus UTC in seconds to `epoch.gmstAngle(dut1Seconds)` or `epoch.gmstAngleDegrees(dut1Seconds)`. For apparent sidereal time use `Earth.nutation(epoch, dut1Seconds).gast`. For state conversions see [optional Earth orientation](../coordinate/README.md#optional-earth-orientation).
 
 ```typescript
 import { EpochUTC } from 'ootk';

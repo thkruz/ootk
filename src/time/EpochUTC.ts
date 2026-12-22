@@ -23,7 +23,7 @@
 
 import { ValidationError } from '../errors';
 import { Seconds } from '../types/types';
-import { DEG2RAD, MS_PER_DAY, RAD2DEG, secondsPerWeek, TAU } from '../utils/constants';
+import { DEG2RAD, MS_PER_DAY, RAD2DEG, secondsPerDay, secondsPerWeek, TAU } from '../utils/constants';
 import { evalPoly } from '../utils/functions';
 import { DataHandler } from './../data/DataHandler';
 import { Epoch } from './Epoch';
@@ -237,8 +237,13 @@ export class EpochUTC extends Epoch {
     return new EpochGPS(weekFloor, seconds);
   }
 
-  gmstAngle(): number {
-    const t = this.toJulianCenturies();
+  /** GMST in radians. Supply UT1 minus UTC in seconds at this epoch, default zero. */
+  gmstAngle(dut1Seconds = 0): number {
+    if (!Number.isFinite(dut1Seconds)) {
+      throw new ValidationError('UT1 minus UTC must be finite', 'dut1Seconds', dut1Seconds);
+    }
+    // Apply the offset after subtracting J2000 to preserve sub-millisecond resolution.
+    const t = this.toJulianCenturies() + dut1Seconds / (36525 * secondsPerDay);
     const seconds = evalPoly(t, EpochUTC.gmstPoly_);
     let result = ((seconds / 240) * DEG2RAD) % TAU;
 
@@ -249,8 +254,9 @@ export class EpochUTC extends Epoch {
     return result;
   }
 
-  gmstAngleDegrees(): number {
-    return this.gmstAngle() * RAD2DEG;
+  /** GMST in degrees, with the same UT1 minus UTC input as gmstAngle. */
+  gmstAngleDegrees(dut1Seconds = 0): number {
+    return this.gmstAngle(dut1Seconds) * RAD2DEG;
   }
 
   private static readonly gmstPoly_: Float64Array = new Float64Array([

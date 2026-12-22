@@ -27,7 +27,7 @@ import { CommunicationDevice } from '../comm/CommunicationDevice';
 import { FormatTle } from '../coordinate/FormatTle';
 import { Geodetic } from '../coordinate/Geodetic';
 import type { ClassicalElements } from '../coordinate/index';
-import { ITRF } from '../coordinate/ITRF';
+import { type EarthOrientation, ITRF } from '../coordinate/ITRF';
 import { J2000 } from '../coordinate/J2000';
 import { RIC } from '../coordinate/RIC';
 import { TEME } from '../coordinate/TEME';
@@ -725,7 +725,7 @@ export class Satellite extends SpaceObject {
    * from TEME to ECEF uses a simplified rotation based on GMST (Greenwich Mean Sidereal Time).
    *
    * For higher precision Earth-fixed coordinates that account for precession, nutation,
-   * and polar motion, use `toITRF()` instead.
+   * and polar motion, use `toITRF(date, eop)` with observed Earth orientation.
    *
    * @variation optimized
    * @param date - The date at which to calculate the ECEF position. Optional, defaults to the current date.
@@ -914,8 +914,8 @@ export class Satellite extends SpaceObject {
    * @param date The date for which to calculate the geodetic coordinates. Defaults to the current date.
    * @returns The geodetic coordinates of the satellite.
    */
-  toGeodetic(date: Date = new Date()): Geodetic {
-    return this.toJ2000(date).toITRF().toGeodetic();
+  toGeodetic(date: Date = new Date(), eop?: EarthOrientation): Geodetic {
+    return this.toJ2000(date).toITRF(eop).toGeodetic();
   }
 
   /**
@@ -936,8 +936,8 @@ export class Satellite extends SpaceObject {
    * @param date The date for which to convert the position. Defaults to the current date.
    * @returns The satellite's position in the ITRF at the specified date.
    */
-  override toITRF(date: Date = new Date()): ITRF {
-    return this.toJ2000(date).toITRF();
+  override toITRF(date: Date = new Date(), eop?: EarthOrientation): ITRF {
+    return this.toJ2000(date).toITRF(eop);
   }
 
   /**

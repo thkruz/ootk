@@ -20,7 +20,7 @@ import { ClassicalElements } from '../coordinate/ClassicalElements';
 import { ValidationError } from '../errors';
 import { EpochUTC } from '../time/EpochUTC';
 import { Degrees, Kilometers, Radians } from '../types/types';
-import { DEG2RAD, RAD2DEG, secondsPerDay, secondsPerSiderealDay, TAU } from '../utils/constants';
+import { DEG2RAD, RAD2DEG, secondsPerDay, secondsPerSiderealDay, TAU, WGS84_A } from '../utils/constants';
 
 /**
  * Sun-synchronous nodal precession rate in rad/s.
@@ -33,7 +33,7 @@ const SUN_SYNC_PRECESSION_RAD_PER_SEC = (0.9856 * DEG2RAD) / secondsPerDay;
  * Reference radius for the altitudes reported and accepted by {@link RepeatGroundTrack.findNearest}:
  * the WGS-84 equatorial radius in km, matching `ClassicalElements.apogee` / `perigee`.
  */
-const ALTITUDE_REFERENCE_RADIUS_KM = 6378.137;
+const ALTITUDE_REFERENCE_RADIUS_KM = WGS84_A;
 
 /**
  * Result from repeat ground track calculation.
@@ -333,7 +333,7 @@ export class RepeatGroundTrack {
 
           // Ground track spacing at equator
           // The sub-satellite tracks are spaced by Earth circumference / revolutions per repeat
-          const earthCircumference = 2 * Math.PI * Earth.radiusEquator;
+          const earthCircumference = 2 * Math.PI * WGS84_A;
           const groundTrackSpacing = (earthCircumference / revs) as Kilometers;
 
           results.push({

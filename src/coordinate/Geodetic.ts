@@ -28,7 +28,7 @@ import { Degrees, Kilometers, KilometersPerSecond, Radians } from '../types/type
 import { GroundStation } from '../objects/GroundStation';
 import { Vector3D } from '../operations/Vector3D';
 import { EpochUTC } from '../time/EpochUTC';
-import { DEG2RAD, RAD2DEG } from '../utils/constants';
+import { DEG2RAD, RAD2DEG, WGS84_A, WGS84_E2 } from '../utils/constants';
 import { angularDistance } from '../utils/functions';
 import { ITRF } from './ITRF';
 
@@ -124,18 +124,18 @@ export class Geodetic {
 
   /**
    * Converts the geodetic coordinates to the International Terrestrial
-   * Reference Frame (ITRF) coordinates.
+   * Reference Frame (ITRF) coordinates using the WGS84 ellipsoid.
    * @param epoch The epoch in UTC.
    * @returns The ITRF coordinates.
    */
   toITRF(epoch: EpochUTC): ITRF {
     const sLat = Math.sin(this.lat);
     const cLat = Math.cos(this.lat);
-    const nVal = Earth.radiusEquator / Math.sqrt(1 - Earth.eccentricitySquared * sLat * sLat);
+    const nVal = WGS84_A / Math.sqrt(1 - WGS84_E2 * sLat * sLat);
     const r = new Vector3D<Kilometers>(
       ((nVal + this.alt) * cLat * Math.cos(this.lon)) as Kilometers,
       ((nVal + this.alt) * cLat * Math.sin(this.lon)) as Kilometers,
-      ((nVal * (1 - Earth.eccentricitySquared) + this.alt) * sLat) as Kilometers,
+      ((nVal * (1 - WGS84_E2) + this.alt) * sLat) as Kilometers,
     );
 
     return new ITRF(epoch, r, Vector3D.origin as Vector3D<KilometersPerSecond>);

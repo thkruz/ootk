@@ -64,13 +64,13 @@ describe('Geodetic constructor limits', () => {
   });
 });
 
-describe('Geodetic.toITRF (ellipsoid with Earth.radiusEquator)', () => {
+describe('Geodetic.toITRF (WGS84 ellipsoid)', () => {
   const epoch = EpochUTC.fromDateTimeString('2024-12-14T00:00:00.000Z');
 
   it('equator, prime meridian: x = equatorial radius + alt', () => {
     const r = g(0, 0, 0.5).toITRF(epoch);
 
-    expect(r.position.x).toBeCloseTo(Earth.radiusEquator + 0.5, 9);
+    expect(r.position.x).toBeCloseTo(6378.137 + 0.5, 9);
     expect(r.position.y).toBeCloseTo(0, 9);
     expect(r.position.z).toBeCloseTo(0, 9);
     expect(r.velocity.magnitude()).toBe(0);
@@ -80,20 +80,21 @@ describe('Geodetic.toITRF (ellipsoid with Earth.radiusEquator)', () => {
     const e = g(0, 90, 0).toITRF(epoch);
 
     expect(e.position.x).toBeCloseTo(0, 9);
-    expect(e.position.y).toBeCloseTo(Earth.radiusEquator, 9);
+    expect(e.position.y).toBeCloseTo(6378.137, 9);
     const n = g(90, 0, 10).toITRF(epoch);
 
     expect(n.position.x).toBeCloseTo(0, 9);
-    expect(n.position.z).toBeCloseTo(Earth.radiusPolar + 10, 6);
+    expect(n.position.z).toBeCloseTo(6356.752314245179 + 10, 6);
     const s = g(-90, 0, 0).toITRF(epoch);
 
-    expect(s.position.z).toBeCloseTo(-Earth.radiusPolar, 6);
+    expect(s.position.z).toBeCloseTo(-6356.752314245179, 6);
   });
 
-  it('45 degrees matches the closed form with the class eccentricity', () => {
-    const e2 = Earth.eccentricitySquared;
+  it('45 degrees matches the closed form with WGS84 eccentricity', () => {
+    const f = 1 / 298.257223563;
+    const e2 = f * (2 - f);
     const s = Math.sin(Math.PI / 4);
-    const N = Earth.radiusEquator / Math.sqrt(1 - e2 * s * s);
+    const N = 6378.137 / Math.sqrt(1 - e2 * s * s);
     const r = g(45, 60, 3).toITRF(epoch);
 
     expect(r.position.x).toBeCloseTo((N + 3) * s * 0.5, 8);

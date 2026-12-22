@@ -17,6 +17,7 @@
 
 import { Geodetic } from '../coordinate/Geodetic';
 import { J2000 } from '../coordinate/J2000';
+import type { EarthOrientation } from '../coordinate/ITRF';
 import { Degrees, EcefVec3, Kilometers, LlaVec3, SpaceObjectType, TemeVec3 } from '../types/types';
 import { calcGmst, ecef2eci, llaRad2ecef } from '../transforms/transforms';
 import { EpochUTC } from '../time/EpochUTC';
@@ -270,20 +271,20 @@ export class DynamicGroundObject extends GroundObject {
   /**
    * Converts position at a specific time to J2000 inertial coordinates.
    *
-   * The WGS84 position is rotated from ITRF into J2000 with precession, nutation and
+   * The Geodetic position is rotated from ITRF into J2000 with precession, nutation and
    * sidereal time, as in `GroundObject.toJ2000()`. The velocity is the Earth-rotation
    * velocity (omega x r); the platform's own motion between waypoints is not included.
    * @param time - The time for the conversion
    * @returns J2000 state vector, or null if time is outside waypoint range
    */
-  getJ2000(time: Date): J2000 | null {
+  getJ2000(time: Date, eop?: EarthOrientation): J2000 | null {
     const geodetic = this.getGeodetic(time);
 
     if (!geodetic) {
       return null;
     }
 
-    return geodetic.toITRF(EpochUTC.fromDateTime(time)).toJ2000();
+    return geodetic.toITRF(EpochUTC.fromDateTime(time)).toJ2000(eop);
   }
 
   /**

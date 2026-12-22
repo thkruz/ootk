@@ -27,27 +27,28 @@ const tleArb = fc.record({
 const offsetArb = fc.integer({ min: -86_400, max: 86_400 });
 const mag = (v: { x: number; y: number; z: number }) => Math.hypot(v.x, v.y, v.z);
 
-/** Objects whose osculating perigee stays above the atmosphere; others decay or fail inside SGP4 by design. */
+/** Filter on the mean-element estimate. The propagated minimum radius can be lower. */
 const plausible = (tle: Tle) => tle.perigee > 300;
 
 describe('SGP4 propagation (properties)', () => {
-  // Known counterexample (deep space, 1 rev/day, e=0.367, inc 0, dt 0): radius came out about 60 km
-  // below the perigee radius at epoch. Same family as the epoch-jump finding; cause not located.
-  // Kept as a deterministic it.fails below; the random property covers near-Earth orbits only.
-  it.fails('deep-space counterexample: radius at epoch is not below perigee radius', () => {
+  // Deep-space periodic corrections change eccentricity. See test/orekit for full TEME states.
+  it('distinguishes the mean-element perigee estimate from the Orekit SDP4 epoch radius', () => {
     const tle = new Tle(
       '1 00005U 24001A   24100.50000000  .00000000  00000+0  00000+0 0  9992',
       '2 00005   0.0000   0.0000 3674036   0.0007   0.0009 01.00000000    03',
     );
     const r = mag(tle.propagate(tle.epoch).position);
 
-    expect(r).toBeGreaterThan(tle.perigeeRadius - 60);
+    const a = Math.cbrt(398600.8 * (86400 / (2 * Math.PI)) ** 2);
+
+    expect(tle.perigeeRadius).toBeCloseTo(a * (1 - 0.3674036), 8);
+    expect(Math.abs(r - 26661.573056657)).toBeLessThan(1e-6); // km, Orekit 14 at epoch
   });
 
   it('radius stays between perigee and apogee (with a margin for J2 and drag) within a day of epoch (near-Earth)', () => {
     fc.assert(fc.property(tleArb, offsetArb, (tle, dt) => {
       fc.pre(plausible(tle));
-      fc.pre(tle.period < 225); // deep space: see the it.fails counterexample above
+      fc.pre(tle.period < 225); // This empirical margin applies only to the near-Earth sample.
       const s = tle.propagate(tle.epoch.roll(dt as Seconds));
       const r = mag(s.position);
 
