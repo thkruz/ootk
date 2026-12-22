@@ -66,57 +66,6 @@ export const SINGULAR_DOP: Readonly<DilutionOfPrecision> = Object.freeze({
 const SPEED_OF_LIGHT_M_S = 299792458;
 
 /**
- * Inverts a 4 x 4 matrix with Gauss-Jordan elimination and partial pivoting.
- * @param m - Row-major 4 x 4 matrix (not modified).
- * @returns The inverse, or null if the matrix is singular to working precision.
- */
-function invert4_(m: number[][]): number[][] | null {
-  const n = 4;
-  const a = m.map((row, i) => [...row, ...[0, 1, 2, 3].map((j) => (i === j ? 1 : 0))]);
-  let scale = 0;
-
-  for (const row of m) {
-    for (const v of row) {
-      scale = Math.max(scale, Math.abs(v));
-    }
-  }
-
-  for (let col = 0; col < n; col++) {
-    let pivot = col;
-
-    for (let r = col + 1; r < n; r++) {
-      if (Math.abs(a[r][col]) > Math.abs(a[pivot][col])) {
-        pivot = r;
-      }
-    }
-
-    // Relative pivot tolerance: a rank-deficient geometry leaves a pivot at round-off level.
-    if (Math.abs(a[pivot][col]) <= 1e-12 * Math.max(scale, 1)) {
-      return null;
-    }
-
-    [a[col], a[pivot]] = [a[pivot], a[col]];
-    const p = a[col][col];
-
-    for (let c = 0; c < 2 * n; c++) {
-      a[col][c] /= p;
-    }
-
-    for (let r = 0; r < n; r++) {
-      if (r !== col) {
-        const f = a[r][col];
-
-        for (let c = 0; c < 2 * n; c++) {
-          a[r][c] -= f * a[col][c];
-        }
-      }
-    }
-  }
-
-  return a.map((row) => row.slice(n));
-}
-
-/**
  * Dilution of precision for a set of satellites, from their look angles.
  *
  * Formulation (Kaplan and Hegarty, Understanding GPS: Principles and Applications, 2nd ed., 2006,
@@ -146,7 +95,10 @@ export function calculateDop(lookAngles: readonly GnssLookAngle[], options: DopO
     return { ...SINGULAR_DOP };
   }
 
-  const hth: number[][] = [0, 1, 2, 3].map(() => [0, 0, 0, 0]);
+  // Fold each line of sight into the upper triangular QR factor with Givens
+  // rotations. Forming H^T H first squares the condition number, which can
+  // make a small elevation spread indistinguishable from exact rank loss.
+  const r = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
 
   for (const { az, el } of lookAngles) {
     const azR = (az * Math.PI) / 180;
@@ -154,25 +106,53 @@ export function calculateDop(lookAngles: readonly GnssLookAngle[], options: DopO
     const row = [Math.sin(azR) * Math.cos(elR), Math.cos(azR) * Math.cos(elR), Math.sin(elR), 1];
 
     for (let i = 0; i < 4; i++) {
-      for (let j = 0; j < 4; j++) {
-        hth[i][j] += row[i] * row[j];
+      if (row[i] === 0) {
+        continue;
+      }
+      const norm = Math.hypot(r[i][i], row[i]);
+      const cos = r[i][i] / norm;
+      const sin = row[i] / norm;
+
+      r[i][i] = norm;
+      for (let j = i + 1; j < 4; j++) {
+        const value = r[i][j];
+
+        r[i][j] = cos * value + sin * row[j];
+        row[j] = cos * row[j] - sin * value;
       }
     }
   }
 
-  const d = invert4_(hth);
+  // The clock column has norm sqrt(n), the largest possible column norm.
+  const tolerance = 1e-12 * Math.sqrt(lookAngles.length);
 
-  if (!d || d[0][0] < 0 || d[1][1] < 0 || d[2][2] < 0 || d[3][3] < 0) {
+  if (r.some((row, i) => row[i] <= tolerance)) {
     return { ...SINGULAR_DOP };
   }
 
-  const tdop = Math.sqrt(d[3][3]);
+  // D = R^-1 R^-T. Accumulate its diagonal one column of R^-1 at a time.
+  const d = [0, 0, 0, 0];
+  const x = [0, 0, 0, 0];
+
+  for (let col = 0; col < 4; col++) {
+    for (let i = col; i >= 0; i--) {
+      let rhs = i === col ? 1 : 0;
+
+      for (let j = i + 1; j <= col; j++) {
+        rhs -= r[i][j] * x[j];
+      }
+      x[i] = rhs / r[i][i];
+      d[i] += x[i] * x[i];
+    }
+  }
+
+  const tdop = Math.sqrt(d[3]);
 
   return {
-    gdop: Math.sqrt(d[0][0] + d[1][1] + d[2][2] + d[3][3]),
-    pdop: Math.sqrt(d[0][0] + d[1][1] + d[2][2]),
-    hdop: Math.sqrt(d[0][0] + d[1][1]),
-    vdop: Math.sqrt(d[2][2]),
+    gdop: Math.sqrt(d[0] + d[1] + d[2] + d[3]),
+    pdop: Math.sqrt(d[0] + d[1] + d[2]),
+    hdop: Math.sqrt(d[0] + d[1]),
+    vdop: Math.sqrt(d[2]),
     tdop: options.tdopInSeconds ? tdop / SPEED_OF_LIGHT_M_S : tdop,
   };
 }

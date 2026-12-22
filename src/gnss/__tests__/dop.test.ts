@@ -8,6 +8,18 @@ import { ValidationError } from '../../errors';
 import { SINGULAR_DOP, calculateDop } from '../dop';
 
 describe('calculateDop', () => {
+  it('distinguishes a small elevation spread from a dependent clock column', () => {
+    const band = [0, 90, 180, 270].map((az) => ({ az, el: 20 }));
+
+    expect(calculateDop(band)).toEqual(SINGULAR_DOP);
+    band[3].el += 0.0001;
+    // Independent 55-digit SVD of the four look directions, sqrt(sum(1 / sigma^2)).
+    const expected = 1_288_810.699147;
+
+    expect(calculateDop(band).gdop / expected).toBeCloseTo(1, 8);
+    expect(calculateDop(band.reverse()).gdop / expected).toBeCloseTo(1, 8);
+  });
+
   // Zenith satellite plus three satellites on the horizon at 120 degree azimuth spacing.
   // With rows [sin az cos el, cos az cos el, sin el, 1] (Kaplan and Hegarty 2006, Eqs. 7.42 to 7.53), H^T H is
   // diag(1.5, 1.5, 1) plus the clock terms; D = (H^T H)^-1 follows by hand:

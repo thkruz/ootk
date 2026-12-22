@@ -25,6 +25,42 @@ describe('AccessCalculator synthetic geometry', () => {
 
   const constant = (rng: number, el: number): Fn => () => ({ rng, az: 90, el });
 
+  describe('optional peak refinement', () => {
+    const peak = T0 + 15_247;
+    const target = makeTarget((t) => ({ rng: 500 + (t - peak) / 1000, az: 90, el: Math.max(-20, 40 - ((t - peak) / 1000) ** 2) }));
+    const start = new Date(T0);
+    const end = new Date(T0 + 30_000);
+
+    it('recovers a grazing pass between samples and bisects both edges', () => {
+      const minElevation = 39.75 as Degrees;
+
+      expect(AccessCalculator.calculateAccess(site, target, start, end, { minElevation })).toHaveLength(0);
+      const windows = AccessCalculator.calculateAccess(site, target, start, end, { minElevation, refinePeaks: true });
+
+      expect(windows).toHaveLength(1);
+      expect(Math.abs(+windows[0].start - (peak - 500))).toBeLessThanOrEqual(1);
+      expect(Math.abs(+windows[0].end - (peak + 500))).toBeLessThanOrEqual(1);
+      expect(+windows[0].maxElevationTime).toBe(peak);
+      expect(windows[0].maxElevation).toBeCloseTo(40, 8);
+      expect(windows[0].rangeAtMaxEl).toBeCloseTo(500, 8);
+    });
+
+    it('refines an ordinary pass and a search shorter than one step', () => {
+      for (const left of [start, new Date(peak - 300)]) {
+        const [window] = AccessCalculator.calculateAccess(site, target, left, new Date(peak + 1234), { refinePeaks: true });
+
+        expect(+window.maxElevationTime).toBe(peak);
+        expect(+window.end).toBe(peak + 1234);
+      }
+    });
+
+    it('checks the range constraint at the inserted peak', () => {
+      const constraints = { minElevation: 39.75 as Degrees, maxRange: 490 as Kilometers, refinePeaks: true };
+
+      expect(AccessCalculator.calculateAccess(site, target, start, end, constraints)).toHaveLength(0);
+    });
+  });
+
   describe('edge bisection', () => {
     // Triangle: el = 5 - 1e-4 deg/ms * |t - peak|; zero crossings 50 s either side of the peak.
     const peak = T0 + 60000.3;

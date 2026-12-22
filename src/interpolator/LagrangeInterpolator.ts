@@ -40,6 +40,9 @@ export class LagrangeInterpolator extends StateInterpolator {
 
   /**
    * Creates a LagrangeInterpolator from an array of J2000 ephemeris data.
+   * Uses positions only. Returned velocities differentiate the position polynomial,
+   * including at input epochs. Check velocity accuracy at both endpoints, where
+   * the fit is one-sided and especially sensitive to sample spacing.
    * @param ephemeris - The array of J2000 ephemeris data.
    * @param order - The order of the LagrangeInterpolator. Default is 10.
    * @returns A new LagrangeInterpolator instance.

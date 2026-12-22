@@ -27,6 +27,8 @@ import type { SpaceObject } from './SpaceObject';
 /** Sun elevation (deg, centre, no refraction) below which the observer counts as dark. */
 const CIVIL_TWILIGHT_DEG = -6;
 
+type AccessSample = { timeMs: number; rae: RaeVec3<Kilometers, Degrees> | null };
+
 /**
  * Static utility class for calculating access windows between
  * ground observers and space objects.
@@ -79,14 +81,15 @@ export class AccessCalculator {
    * The interval is sampled every `stepMs` (the coarse step). Whenever two consecutive samples
    * differ in accessibility, the rise or set instant between them is located by bisection to
    * {@link EDGE_RESOLUTION_MS} (1 ms), so window edges are not late by up to a step. A pass
-   * shorter than `stepMs` that falls entirely between two samples can still be missed; reduce
-   * `stepMs` to catch it.
+   * shorter than `stepMs` can be missed. Set `constraints.refinePeaks` to also search for
+   * an elevation peak between samples. This assumes one smooth maximum per bracket.
+   * Reduce `stepMs` for multiple peaks or short changes in range, lighting or horizon.
    *
    * Window `start` is the first accessible millisecond (or `start` itself when the target is
    * already accessible at `start`) and `end` is the first millisecond at which it is no longer
    * accessible (or `end` itself when the pass is still in progress at `end`), so `duration` is
-   * end - start in ms. `maxElevation` / `maxElevationTime` are the highest coarse sample (or edge)
-   * inside the window, so they always lie within [start, end].
+   * end - start in ms. The reported peak is the highest accessible sample or rise edge,
+   * including refined samples when enabled.
    *
    * @param observer - The ground-based observer; a moving observer is evaluated at each instant via `llaAt`
    * @param target - The space object to track
@@ -122,9 +125,8 @@ export class AccessCalculator {
 
     let prevTimeMs = startTime;
 
-    for (let timeMs = startTime; ; timeMs = Math.min(timeMs + stepMs, endTime)) {
+    const visit = ({ timeMs, rae }: AccessSample): void => {
       const curTime = new Date(timeMs);
-      const rae = AccessCalculator.getRae_(target, observer, curTime);
       const isAccessible = rae !== null && AccessCalculator.isAccessible_(rae, target, observer, curTime, constraints);
 
       if (!state.isInAccess && isAccessible) {
@@ -148,10 +150,34 @@ export class AccessCalculator {
       }
 
       prevTimeMs = timeMs;
+    };
 
-      if (timeMs >= endTime) {
+    const sample = (timeMs: number): AccessSample => ({
+      timeMs,
+      rae: AccessCalculator.getRae_(target, observer, new Date(timeMs)),
+    });
+    let left: AccessSample | undefined;
+    let current = sample(startTime);
+
+    while (true) {
+      const nextTime = Math.min(current.timeMs + stepMs, endTime);
+      const right = constraints.refinePeaks && current.timeMs < endTime ? sample(nextTime) : undefined;
+      const peak = constraints.refinePeaks ? AccessCalculator.refinePeak_(left, current, right, sample) : null;
+
+      // Insert the peak in time order so ordinary constraints and edge bisection
+      // also handle a pass with both coarse endpoints below the elevation mask.
+      if (peak && peak.timeMs < current.timeMs) {
+        visit(peak);
+      }
+      visit(current);
+      if (peak && peak.timeMs > current.timeMs) {
+        visit(peak);
+      }
+      if (current.timeMs >= endTime) {
         break;
       }
+      left = current;
+      current = right ?? sample(nextTime);
     }
 
     // Handle open window at end of interval
@@ -160,6 +186,46 @@ export class AccessCalculator {
     }
 
     return windows;
+  }
+
+  private static refinePeak_(
+    left: AccessSample | undefined, center: AccessSample, right: AccessSample | undefined,
+    sample: (timeMs: number) => AccessSample,
+  ): AccessSample | null {
+    // Give a tied pair to the earlier sample. At search boundaries use a one-sided bracket.
+    if (!center.rae || (left && (!left.rae || left.rae.el >= center.rae.el)) ||
+      (right && (!right.rae || right.rae.el > center.rae.el))) {
+      return null;
+    }
+
+    let lo = Math.ceil(left?.timeMs ?? center.timeMs);
+    let hi = Math.floor(right?.timeMs ?? center.timeMs);
+    let best = center;
+
+    // Ternary search in integer milliseconds. Keep the original sample if
+    // propagation fails or the maximum is flat.
+    while (hi - lo > 1) {
+      const offset = Math.max(1, Math.floor((hi - lo) / 3));
+      const a = sample(lo + offset);
+      const b = sample(hi - offset);
+
+      if (!a.rae || !b.rae) {
+        return null;
+      }
+      if (a.rae.el > best.rae!.el) {
+        best = a;
+      }
+      if (b.rae.el > best.rae!.el) {
+        best = b;
+      }
+      if (a.rae.el < b.rae.el) {
+        lo = a.timeMs;
+      } else {
+        hi = b.timeMs;
+      }
+    }
+
+    return best === center ? null : best;
   }
 
   /**
