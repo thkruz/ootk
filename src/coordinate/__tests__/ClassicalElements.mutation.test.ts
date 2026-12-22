@@ -144,7 +144,7 @@ describe('ClassicalElements.fromStateVector round trips (mutation)', () => {
     expect(out.trueAnomaly).toBeCloseTo(1.5 * Math.PI, 9);
   });
 
-  it('a slightly inclined (below the 1e-11 node threshold is not reachable) orbit with a tiny node still uses the node branch', () => {
+  it('a slightly inclined orbit retains its ascending node', () => {
     const out = roundTrip(make(9000, 0.2, 0.001, 50, 70, 30));
 
     expect(angDiff(out.rightAscension, 50 * Math.PI / 180)).toBeLessThan(1e-6);

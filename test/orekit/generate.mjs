@@ -30,7 +30,7 @@ const result = spawnSync('java', ['-cp', classpath.join(delimiter), join(dir, 'G
   input: pairs.flat().join('\n') + '\n', encoding: 'utf8',
 });
 if (result.status !== 0) throw result.error || Error(result.stderr);
-const rows = { pairs, tle: [], kepler: [], station: [], time: [] };
+const rows = { pairs, tle: [], kepler: [], station: [], time: [], elements: [] };
 for (const line of result.stdout.trim().split(/\r?\n/)) {
   const [kind, ...fields] = line.split('\t');
   rows[kind].push(fields.map(value => JSON.parse(value)));

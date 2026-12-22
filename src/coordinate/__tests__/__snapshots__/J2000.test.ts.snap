@@ -10,7 +10,7 @@ exports[`J2000 > should convert to classical elements 1`] = `369640.05698436906`
 
 exports[`J2000 > should convert to classical elements 2`] = `0.9909435374737835`;
 
-exports[`J2000 > should convert to classical elements 3`] = `2.896313029154172`;
+exports[`J2000 > should convert to classical elements 3`] = `2.8963130291541717`;
 
 exports[`J2000 > should convert to classical elements 4`] = `1.955753713088999`;
 

@@ -58,6 +58,21 @@ class Generate {
             }
         }
 
+        // Cartesian round trips. The sixth input is signed mean anomaly for hyperbolas,
+        // true anomaly otherwise. Include both sides of the equator and the atan2 branch cut.
+        for (double[] x : new double[][]{
+                {13000, .3, 1e-9, 1.2, .7, .6}, {13000, .3, Math.PI-1e-9, 1.2, .7, .6},
+                {42164, 0, 1e-10, 4.9, 0, 1.7}, {42164, 0, Math.PI-1e-10, 4.9, 0, 1.7},
+                {42164, .3, 1e-12, 1.2, .7, .6}, {42164, .3, 1e-8, 1e-9, .7, .6},
+                {-15000, 1.6, .8, 1.2, 2.7, .18684093454870015}, {-15000, 1.6, .8, 1.2, 2.7, -.18},
+                {-15000, 1.6, 2.4, 5.2, .3, -8}, {-15000, 1.6, 2.4, 5.2, .3, 8},
+                {-15000, 1.1, 2.4, 1.2, 5.4, 100}, {-15000, 1.1, .8, 1.2, .7, -100},
+                {-15000, 1.6, .8, 4.2, 4.9, 9}, {-15000, 1.6, .8, 1.2, .7, -9}}) {
+            KeplerianOrbit orbit = new KeplerianOrbit(x[0]*1000, x[1], x[2], x[4], x[3], x[5],
+                    x[1] > 1 ? PositionAngleType.MEAN : PositionAngleType.TRUE, axes, epoch, 3.986004415e14);
+            state("elements", Arrays.toString(x) + "\t" + orbit.getMeanAnomaly(), orbit.getPVCoordinates());
+        }
+
         // Same fixed axes for target and station. No rotation model enters this comparison.
         OneAxisEllipsoid earth = new OneAxisEllipsoid(6378137, 1 / 298.257223563, axes);
         Vector3D target = new Vector3D(6500000, -2200000, 3900000);

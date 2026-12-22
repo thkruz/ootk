@@ -82,9 +82,9 @@ ClassicalElements {
   "epoch": EpochUTC {
     "posix": 1705109326.817,
   },
-  "inclination": 0.7503068041317154,
+  "inclination": 0.7503068041317155,
   "mu": 398600.4415,
-  "rightAscension": 0.17555503341584255,
+  "rightAscension": 0.17555503341584178,
   "semimajorAxis": 6935.75402809315,
   "trueAnomaly": 5.749771010517163,
 }

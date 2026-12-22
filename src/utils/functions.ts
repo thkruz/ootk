@@ -464,10 +464,12 @@ export function newtonM(ecc: number, m: number): { e0: number; nu: number } {
     nu = 2 * Math.atan(e0);
   } else if (ecc > 1) {
     // Hyperbolic
-    if (ecc < 1.6) {
-      e0 = (m < 0 && m > -Math.PI) || m > Math.PI ? m - ecc : m + ecc;
-    } else if (ecc < 3.6 && Math.abs(m) > Math.PI) {
-      e0 = m - Math.sign(m) * ecc;
+    if (Math.abs(m) > Math.PI) {
+      // For large |M|, e sinh(H) dominates H. A linear seed can overflow
+      // sinh or leave Newton more unit-sized steps than the iteration limit.
+      e0 = Math.asinh(m / ecc);
+    } else if (ecc < 1.6) {
+      e0 = m < 0 ? m - ecc : m + ecc;
     } else {
       e0 = m / (ecc - 1);
     }
