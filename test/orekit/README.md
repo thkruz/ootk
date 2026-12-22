@@ -16,6 +16,8 @@ The normal OOTK test suite reads checked-in numeric fixtures. It requires no Jav
 | Exactly circular synchronous orbit | Seven additional points on #76 | **Known difference** of 42.24 to 84.48 m, detailed below |
 | Keplerian elements and propagation | Five elliptic orbits from e=0 through e=0.92, five offsets each, common inertial axes, GM 398600.4415 km³/s². Limits 0.1 mm and 1e-7 m/s | 25 state comparisons passed. This does not validate an inertial frame conversion |
 | Numerical propagation | RK4 with 5 s steps under point gravity versus Orekit analytical Kepler motion. Limits 0.1 m and 0.0001 m/s | 15 forward or backward comparisons passed. No perturbing forces included |
+| Adaptive propagation | DP5/4 and RK8/9 under point gravity at explicit tolerance 1e-11 versus Orekit analytical Kepler motion | One day on the 7000 km circular orbit. Limits 1 mm and 1e-6 m/s for both solvers |
+| RK8/9 ninth-order advancement | Default tolerance, point gravity, five elliptic orbits with eccentricities from 0 to 0.92 | One hour backward and one day forward per orbit. Limits 1 mm and 1e-6 m/s |
 | Station geometry | WGS84 radius 6378.137 km and inverse flattening 298.257223563. Seven sites including polar, date-line and negative heights. Common fixed axes, target (6500, -2200, 3900) km | Cartesian position, range and topocentric azimuth/elevation passed within 1e-8 km or degrees. No Earth rotation model tested |
 | Time | Five UTC midnights from the GPS epoch through 2024, including both sides of the 2016 leap second | GPS elapsed seconds and TT minus UTC agreed within 1 microsecond. No test at 23:59:60 |
 

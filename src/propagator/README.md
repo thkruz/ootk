@@ -215,7 +215,13 @@ console.log(state.position.magnitude());
 
 **Type:** Numerical (Adaptive step)
 
-8th-order Runge-Kutta method with embedded 9th-order error estimation. The highest-order propagator available, providing maximum accuracy.
+Each step computes both eighth- and ninth-order estimates. The propagator advances with the eighth-order state by default. To use the ninth-order state at the default tolerance of `1e-9`, pass the fourth constructor argument.
+
+```typescript
+const solver = new RungeKutta89Propagator(initialState, forceModel, undefined, { advancementOrder: 9 });
+```
+
+Both modes use the distance between the two estimates for step control. The controller exponent stays at 1/9. Read `solver.advancementOrder` to check the selected solution. Ninth order can reduce energy drift on smooth orbits. Errors near eclipse transitions also depend on how the steps sample partial illumination.
 
 **Pros:**
 

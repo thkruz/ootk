@@ -17,9 +17,35 @@
 
 
 import { RungeKuttaAdaptive } from './RungeKuttaAdaptive';
+import { J2000 } from '../coordinate/J2000';
+import { ValidationError } from '../errors';
+import { ForceModel } from '../force/ForceModel';
 
 // / Runge-Kutta 8(9) adaptive numerical propagator.
 export class RungeKutta89Propagator extends RungeKuttaAdaptive {
+  /** Order of the solution used to advance the state after an accepted step. */
+  readonly advancementOrder: 8 | 9;
+
+  /**
+   * @param initState Initial inertial state.
+   * @param forceModel Force model, defaulting to point gravity.
+   * @param tolerance Local error tolerance, defaulting to 1e-9.
+   * @param options Select ninth-order advancement with `{ advancementOrder: 9 }`. Defaults to eighth order.
+   */
+  constructor(initState: J2000, forceModel?: ForceModel, tolerance?: number, options: { advancementOrder?: 8 | 9 } = {}) {
+    super(initState, forceModel, tolerance);
+    const { advancementOrder = 8 } = options;
+
+    if (advancementOrder !== 8 && advancementOrder !== 9) {
+      throw new ValidationError('Advancement order must be 8 or 9', 'advancementOrder', advancementOrder);
+    }
+    this.advancementOrder = advancementOrder;
+  }
+
+  protected override get advanceWithEmbedded(): boolean {
+    return this.advancementOrder === 9;
+  }
+
   private readonly a_ = Float64Array.from([
     0.0, 0.3462e-1, 0.9702435063878044594828361677100617517633e-1, 0.1455365259581706689224254251565092627645, 0.561,
     0.2290079115904850126662751771814700052182, 0.5449920884095149873337248228185299947818, 0.645, 0.48375, 0.6757e-1,
@@ -127,8 +153,8 @@ export class RungeKutta89Propagator extends RungeKuttaAdaptive {
 
   /**
    * Order of the local error estimate, used as the step-control exponent 1/order.
-   * The propagated solution (weights ch) is 8th order and the embedded comparison solution
-   * (weights c) 9th order: the ch weights satisfy the quadrature conditions sum b_i c_i^(k-1) = 1/k
+   * The default solution (weights ch) is 8th order and the optional solution (weights c)
+   * is 9th order. The ch weights satisfy the quadrature conditions sum b_i c_i^(k-1) = 1/k
    * through k = 8 and the c weights through k = 9. The per-step (local) error estimate
    * |y8 - y9| is therefore O(h^9), the local error of the 8th-order solution (its global error is
    * O(h^8)), and the exponent is 1/(q + 1) = 1/9 (Hairer, Norsett and Wanner, Solving ODEs I,

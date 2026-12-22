@@ -93,6 +93,11 @@ export abstract class RungeKuttaAdaptive extends Propagator {
   // / Butcher tableau `C` values
   protected abstract get c(): Float64Array;
 
+  /** Select the embedded state without changing the error estimate or step controller. */
+  protected get advanceWithEmbedded(): boolean {
+    return false;
+  }
+
   /**
    * Order of the local error estimate (lower order of the embedded pair plus one); the step
    * controller scales the step by (tolerance / error)^(1 / order).
@@ -116,14 +121,12 @@ export abstract class RungeKuttaAdaptive extends Propagator {
   private kfn_(
     epoch: EpochUTC,
     rv: Vector<Kilometers | KilometersPerSecond>,
-    hArg: Seconds,
     kArg: Vector<Kilometers>,
     step: Seconds,
   ): Vector {
-    const t = epoch.roll(hArg * step as Seconds);
     const rvNew = rv.add(kArg);
     const sample = new J2000(
-      t,
+      epoch,
       rvNew.toVector3D(0) as Vector3D<Kilometers>,
       rvNew.toVector3D(3) as Vector3D<KilometersPerSecond>,
     );
@@ -131,7 +134,7 @@ export abstract class RungeKuttaAdaptive extends Propagator {
     return this.forceModel_.derivative(sample).scale(step);
   }
 
-  private integrate_(state: J2000, step: Seconds): RkResult {
+  private integrate_(state: J2000, step: Seconds, start: EpochUTC, elapsed: number, end: EpochUTC): RkResult {
     // Check for NaN in input
     if (!Number.isFinite(step)) {
       throw new ValidationError('Step size must be a finite number', 'step', step);
@@ -151,7 +154,10 @@ export abstract class RungeKuttaAdaptive extends Propagator {
           kArg = kArg.add(k[j].scale(this.b[i][j])) as Vector<Kilometers>;
         }
       }
-      k[i] = this.kfn_(state.epoch, y, this.a[i] as Seconds, kArg, step);
+      const node = this.a[i];
+      const stage = node === 1 ? end : start.roll(elapsed + node * step as Seconds);
+
+      k[i] = this.kfn_(stage, y, kArg, step);
     }
     let y1 = y;
     let y2 = y;
@@ -182,17 +188,17 @@ export abstract class RungeKuttaAdaptive extends Propagator {
       throw new ValidationError('Computed step size must be finite', 'stepSize', hNew);
     }
 
-    const newEpoch = state.epoch.roll(step);
-
-    if (!Number.isFinite(newEpoch.posix)) {
-      throw new ValidationError('Computed epoch must be finite', 'epoch', newEpoch.posix);
+    if (!Number.isFinite(end.posix)) {
+      throw new ValidationError('Computed epoch must be finite', 'epoch', end.posix);
     }
+
+    const nextState = this.advanceWithEmbedded ? y2 : y1;
 
     return new RkResult(
       new J2000(
-        newEpoch,
-        y1.toVector3D(0) as Vector3D<Kilometers>,
-        y1.toVector3D(3) as Vector3D<KilometersPerSecond>,
+        end,
+        nextState.toVector3D(0) as Vector3D<Kilometers>,
+        nextState.toVector3D(3) as Vector3D<KilometersPerSecond>,
       ),
       teVal,
       hNew,
@@ -213,14 +219,25 @@ export abstract class RungeKuttaAdaptive extends Propagator {
       throw new ValidationError('Target epoch must be finite', 'epoch', epoch.posix);
     }
 
-    let delta = epoch.difference(this._cacheState.epoch);
+    // Sum accepted steps relative to this call's origin. Repeatedly subtracting rounded
+    // POSIX timestamps would turn clock rounding into extra or missing integration time.
+    const start = this._cacheState.epoch;
+    const duration = epoch.difference(start);
+    let elapsed = 0;
+    let compensation = 0;
+    let delta: number = duration;
     let consecutiveFailures = 0;
     const maxConsecutiveFailures = 1000;
 
     while (delta !== 0) {
       const direction = delta >= 0 ? 1 : -1;
       const dt = Math.min(Math.abs(delta), this._stepSize) * direction as Seconds;
-      const result = this.integrate_(this._cacheState, dt);
+      // Kahan summation keeps small steps accurate over long arcs. A rejected trial
+      // changes the proposed step size only. The force model still receives UTC.
+      const increment = dt - compensation;
+      const next = elapsed + increment;
+      const end = dt === delta ? new EpochUTC(epoch.posix) : start.roll(next as Seconds);
+      const result = this.integrate_(this._cacheState, dt, start, elapsed, end);
 
       this._stepSize = result.newStep;
       const tolerance = this.effectiveTolerance_(this._cacheState);
@@ -258,7 +275,12 @@ export abstract class RungeKuttaAdaptive extends Propagator {
         throw new ValidationError('Propagated velocity must be finite', 'velocity', result.state.velocity);
       }
       this._cacheState = result.state;
-      delta = epoch.difference(this._cacheState.epoch);
+      if (dt === delta) {
+        break;
+      }
+      compensation = (next - elapsed) - increment;
+      elapsed = next;
+      delta = (duration - elapsed) + compensation;
     }
 
     return this._cacheState;
