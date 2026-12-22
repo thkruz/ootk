@@ -1,6 +1,7 @@
 import { FormatTle } from '../../coordinate/FormatTle';
 import { Tle } from '../../coordinate/Tle';
 import { Sgp4 } from '../../main';
+import { EpochUTC } from '../../time';
 import { rv2tle, RvVector } from '../Rv2Tle';
 
 /**
@@ -48,6 +49,15 @@ describe('rv2tle', () => {
    * in-track error, which is exactly the regression this guards against.
    */
   const BURN_MINUTES = 90 + 38 / 60;
+
+  it('reports the residual at the input time even when the TLE epoch has fractional milliseconds', () => {
+    const { time, position, velocity } = stateAt(123 / 60_000);
+    const result = rv2tle(time, position, velocity)!;
+    const fitted = new Tle(result.tle1 as never, result.tle2 as never);
+    const actual = fitted.propagate(EpochUTC.fromDateTime(time));
+
+    expect(result.positionErrorKm).toBeCloseTo(distKm(actual.position, position), 9);
+  });
 
   it('reproduces the original satellite position at the fit epoch (zero delta-V)', () => {
     const { time, position, velocity } = stateAt(BURN_MINUTES);

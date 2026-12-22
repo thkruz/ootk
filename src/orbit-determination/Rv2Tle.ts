@@ -18,7 +18,7 @@
 import { ClassicalElements } from '../coordinate/ClassicalElements';
 import { Tle } from '../coordinate/Tle';
 import { J2000 } from '../coordinate/J2000';
-import { Sgp4 } from '../sgp4/sgp4';
+import { TEME } from '../coordinate/TEME';
 import { Vector3D } from '../operations/Vector3D';
 import { EpochUTC } from '../time/EpochUTC';
 import { Kilometers, KilometersPerSecond, Radians } from '../types/types';
@@ -51,7 +51,7 @@ export interface Rv2TleResult {
   tle2: string;
   /** Position error at the epoch between the fitted TLE and the input state, in km. */
   positionErrorKm: number;
-  /** Number of fixed-point iterations performed. */
+  /** One-based iteration that produced the best candidate. */
   iterations: number;
 }
 
@@ -101,7 +101,7 @@ const toElements_ = (epoch: EpochUTC, position: RvVector, velocity: RvVector): C
  * @param position TEME position in km.
  * @param velocity TEME velocity in km/s.
  * @param options Iteration limits and optional catalog number / international designator.
- * @returns The fitted TLE with its residual epoch position error, or null when
+ * @returns The best fitted TLE even if its positionErrorKm exceeds toleranceKm, or null when
  * the state cannot be represented (propagation failure on every iteration).
  */
 export const rv2tle = (epoch: Date, position: RvVector, velocity: RvVector, options: Rv2TleOptions = {}): Rv2TleResult | null => {
@@ -126,29 +126,18 @@ export const rv2tle = (epoch: Date, position: RvVector, velocity: RvVector, opti
 
   for (let iteration = 1; iteration <= maxIterations; iteration++) {
     let tle: Tle;
-    let sv: ReturnType<typeof Sgp4.propagate>;
+    let sv: TEME;
 
     try {
       tle = Tle.fromClassicalElements(mean, ids);
-      /*
-       * Propagate relative to the TLE's PARSED epoch, not an assumed zero
-       * offset: the written epoch is quantized to the TLE field precision, and
-       * consumers compute tsince from what the TLE actually says. Comparing at
-       * the input epoch makes the fit absorb any quantization.
-       */
-      const tsinceMin = (epoch.getTime() - tle.epoch.toDateTime().getTime()) / 60_000;
-
-      sv = Sgp4.propagate(Sgp4.createSatrec(tle.line1, tle.line2), tsinceMin);
+      // The written epoch can contain fractional milliseconds. Keep them when scoring the fit.
+      sv = tle.propagate(epochUtc);
     } catch {
       return best;
     }
 
-    if (!sv.position || typeof sv.position === 'boolean' || !sv.velocity || typeof sv.velocity === 'boolean') {
-      return best;
-    }
-
-    const achievedPos = sv.position as RvVector;
-    const achievedVel = sv.velocity as RvVector;
+    const achievedPos = sv.position;
+    const achievedVel = sv.velocity;
     const dx = achievedPos.x - position.x;
     const dy = achievedPos.y - position.y;
     const dz = achievedPos.z - position.z;

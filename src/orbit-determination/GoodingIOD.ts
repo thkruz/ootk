@@ -346,6 +346,14 @@ export class GoodingIOD {
         const en = ent.normalize();
 
         const fc = p.dot(c);
+
+        // rho2 belongs to the current endpoints. Updating only rho1 and rho3 after
+        // convergence mixes two iterates and amplifies velocity errors on short arcs.
+        stoppingCriterion = fc / Math.max(cr, this.r2_);
+        if (Math.abs(stoppingCriterion) <= GoodingIOD.CONVERGENCE_TOLERANCE) {
+          break;
+        }
+
         const gc = en.dot(c);
 
         const fd = new Float64Array(2);
@@ -392,10 +400,6 @@ export class GoodingIOD {
         // Update range estimates - note the swap per Gooding's algorithm
         this.rho1_ = (this.rho1_ + this.d3_) as Kilometers;
         this.rho3_ = (this.rho3_ + this.d1_) as Kilometers;
-
-        const den = Math.max(cr, this.r2_);
-
-        stoppingCriterion = fc / den;
       }
 
       ++iter;
