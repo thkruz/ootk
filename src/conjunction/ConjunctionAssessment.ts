@@ -586,6 +586,11 @@ export class ConjunctionAssessment {
         if (!(t > a.t + 1e-3 * width && t < b.t - 1e-3 * width)) {
           t = a.t + width / 2;
         }
+        // Adjacent timestamps have no representable midpoint. Both endpoints
+        // have already contributed to bestR and bestT via sampleAt.
+        if (!(t > a.t && t < b.t)) {
+          break;
+        }
         const m = sampleAt(t);
 
         if (m.rdot < 0) {

@@ -2,7 +2,7 @@ import '../../coordinate/Geodetic';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Sgp4 } from '../../sgp4/sgp4';
 import type { Degrees, Kilometers, TleLine1, TleLine2 } from '../../types/types';
-import { jday } from '../../transforms/index';
+import { ecef2rae, eci2ecef, eci2lla, jday } from '../../transforms/index';
 import { GroundStation } from '../GroundStation';
 import { Satellite } from '../Satellite';
 
@@ -107,7 +107,7 @@ describe('Satellite rae, az, el, rng', () => {
   it('explicit j and gmst are honored; j alone derives gmst; a wrong gmst changes the answer', () => {
     const j = jday(2022, 7, 22, 12, 0, 0);
     const gmst = Sgp4.gstime(j);
-    const ref = sat.rae(gs, d)!;
+    const ref = ecef2rae(gs.llaAt(d)!, eci2ecef(sat.eci(d, j)!.position, gmst));
     const same = sat.rae(gs, d, j, gmst)!;
     const jOnly = sat.rae(gs, d, j)!;
     const shifted = sat.rae(gs, d, j, (gmst + 0.5) as never)!;
@@ -155,7 +155,7 @@ describe('Satellite lla', () => {
   it('explicit j and gmst are used; a shifted gmst moves the longitude by the same angle', () => {
     const j = jday(2022, 7, 22, 12, 0, 0);
     const gmst = Sgp4.gstime(j);
-    const ref = sat.lla(d)!;
+    const ref = eci2lla(sat.eci(d, j)!.position, gmst);
     const same = sat.lla(d, j, gmst)!;
     const shifted = sat.lla(d, j, (gmst + 0.1) as never)!;
 

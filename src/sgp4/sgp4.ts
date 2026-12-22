@@ -35,6 +35,7 @@ import {
 } from '../types/types';
 import { DEG2RAD, PI, TAU, temp4, x2o3 } from '../utils/constants';
 import { Sgp4ErrorCode } from './sgp4-error';
+import { gmstFromCenturies } from './siderealTime';
 import {
   clearSgp4WasmBackend, getSgp4WasmBackendStats, isSgp4WasmBackendActive, setSgp4WasmBackend, Sgp4WasmBackendLike, stashTleLines, tryPropagateWasm,
 } from './sgp4-wasm-backend';
@@ -767,20 +768,7 @@ export class Sgp4 {
    * ---------------------------------------------------------------------------
    */
   static gstime(jdut1: number): GreenwichMeanSiderealTime {
-    const tut1 = (jdut1 - 2451545.0) / 36525.0;
-
-    let temp =
-      -6.2e-6 * tut1 * tut1 * tut1 + 0.093104 * tut1 * tut1 +
-      (876600.0 * 3600 + 8640184.812866) * tut1 + 67310.54841; // Sec
-
-    temp = ((temp * DEG2RAD) / 240.0) % TAU; // 360/86400 = 1/240, to deg, to rad
-
-    //  ------------------------ check quadrants ---------------------
-    if (temp < 0.0) {
-      temp += TAU;
-    }
-
-    return temp as GreenwichMeanSiderealTime;
+    return gmstFromCenturies((jdut1 - 2451545.0) / 36525.0);
   }
 
   /*

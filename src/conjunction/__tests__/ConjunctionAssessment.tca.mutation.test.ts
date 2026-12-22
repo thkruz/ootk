@@ -124,6 +124,26 @@ const bruteMin = (g: (t: number) => number, span: number): { t: number; r: numbe
   return best;
 };
 
+describe('TCA below timestamp resolution', () => {
+  for (const mode of [undefined, 'coarse-to-fine'] as const) {
+    it(`terminates and selects the closest representable epoch in ${mode ?? 'branch-and-bound'}`, () => {
+      const center = 12.345678;
+      let calls = 0;
+      const offset = (t: number) => {
+        if (++calls > 500) {
+          throw new Error('TCA refinement stopped making progress');
+        }
+
+        return 4 * (t - center);
+      };
+      const result = run(offset, () => 4, 30, 10, mode, { tolerance: 1e-9 });
+
+      expect(result.tca).toBe(t0.posix + center - t0.posix);
+      expect(result.miss).toBeLessThan(5e-7);
+    });
+  }
+});
+
 describe('ConjunctionAssessment default TCA search (synthetic)', () => {
   it('finds a V-shaped minimum between grid samples with a pruned number of propagations', () => {
     const { g, dg } = V(317, 100);

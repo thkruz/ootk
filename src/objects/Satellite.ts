@@ -41,6 +41,7 @@ import { NumericalPropagatorOptions } from '../interfaces/NumericalPropagatorOpt
 import { OptionsParams } from '../interfaces/OptionsParams';
 import { SatelliteParams } from '../interfaces/SatelliteParams';
 import { Sgp4 } from '../sgp4/sgp4';
+import { gmstFromCenturies } from '../sgp4/siderealTime';
 import { RAE } from '../observation/RAE';
 import { DormandPrince54Propagator } from '../propagator/DormandPrince54Propagator';
 import { KeplerPropagator } from '../propagator/KeplerPropagator';
@@ -51,7 +52,7 @@ import { Sgp4Propagator } from '../propagator/Sgp4Propagator';
 import { Vector3D } from '../operations/Vector3D';
 import { Sensor } from '../sensor/Sensor';
 import { EpochUTC } from '../time/EpochUTC';
-import { ecef2rae, eci2ecef, eci2lla, jday } from '../transforms/index';
+import { ecef2rae, eci2ecef, eci2lla } from '../transforms/index';
 import type {
   Degrees,
   DegreesPerDay,
@@ -71,7 +72,7 @@ import type {
   TleLine1,
   TleLine2,
 } from '../types/types';
-import { DEG2RAD, MILLISECONDS_TO_DAYS, MINUTES_PER_DAY } from '../utils/constants';
+import { DEG2RAD, MINUTES_PER_DAY, MS_PER_DAY } from '../utils/constants';
 import { dopplerFactor } from './../utils/functions';
 import { GroundObject } from './GroundObject';
 import { SpaceObject } from './SpaceObject';
@@ -890,12 +891,7 @@ export class Satellite extends SpaceObject {
    */
   override lla(date?: Date, j?: number, gmst?: GreenwichMeanSiderealTime): LlaVec3<Degrees, Kilometers> | null {
     date ??= new Date();
-    if (!j || !gmst) {
-      const timeVar = Satellite.calculateTimeVariables_(date, this.satrec);
-
-      j = timeVar.j;
-      gmst = timeVar.gmst;
-    }
+    gmst ??= Satellite.calculateTimeVariables_(date, undefined, j).gmst;
 
     const eci = this.propagateTeme_(date, j, gmst);
 
@@ -999,12 +995,7 @@ export class Satellite extends SpaceObject {
    */
   override rae(observer: GroundObject, date?: Date, j?: number, gmst?: GreenwichMeanSiderealTime): RaeVec3<Kilometers, Degrees> | null {
     date ??= new Date();
-    if (typeof j !== 'number' || typeof gmst !== 'number') {
-      const timeVariables = Satellite.calculateTimeVariables_(date, this.satrec, j, gmst);
-
-      j = timeVariables.j;
-      gmst = timeVariables.gmst;
-    }
+    gmst ??= Satellite.calculateTimeVariables_(date, undefined, j).gmst;
     const eci = this.propagateTeme_(date, j, gmst);
 
     if (!eci) {
@@ -1786,39 +1777,39 @@ export class Satellite extends SpaceObject {
     j?: number,
     gmst?: GreenwichMeanSiderealTime,
   ) {
+    let m: number | null = null;
+
     if (typeof j !== 'number') {
-      // Sweeping a whole catalog at one instant is the dominant call pattern,
-      // so memoize the date-only work (jday + gstime) for the last date seen.
+      // Use the same timestamp for rotation and propagation. Forming a full
+      // Julian date here introduces jitter near shallow elevation maxima.
       const ms = date.getTime();
 
       if (Satellite.timeVariablesCacheMs_ !== ms) {
-        const jNew =
-          jday(
-            date.getUTCFullYear(),
-            date.getUTCMonth() + 1,
-            date.getUTCDate(),
-            date.getUTCHours(),
-            date.getUTCMinutes(),
-            date.getUTCSeconds(),
-          ) +
-          date.getUTCMilliseconds() * MILLISECONDS_TO_DAYS;
-
         Satellite.timeVariablesCacheMs_ = ms;
-        Satellite.timeVariablesCacheJ_ = jNew;
-        Satellite.timeVariablesCacheGmst_ = Sgp4.gstime(jNew);
+        Satellite.timeVariablesCacheGmst_ = gmstFromCenturies((ms - Satellite.J2000_MS_) / (MS_PER_DAY * 36525));
       }
-      j = Satellite.timeVariablesCacheJ_;
       gmst ??= Satellite.timeVariablesCacheGmst_;
+
+      if (satrec) {
+        // Subtract whole UTC milliseconds before applying the fractional epoch
+        // day. Subtracting two full Julian dates loses tens of microseconds.
+        const year = satrec.epochyr + (satrec.epochyr < 57 ? 2000 : 1900);
+        const day = Math.floor(satrec.epochdays);
+        const elapsedMs = ms - Date.UTC(year, 0, day);
+
+        m = (elapsedMs - (satrec.epochdays - day) * MS_PER_DAY) / 60_000;
+      }
+    } else {
+      gmst ??= Sgp4.gstime(j);
+      m = satrec ? (j - satrec.jdsatepoch) * MINUTES_PER_DAY : null;
     }
-    gmst ??= Sgp4.gstime(j);
 
-    const m = satrec ? (j - satrec.jdsatepoch) * MINUTES_PER_DAY : null;
-
-    return { gmst, m, j };
+    return { gmst, m };
   }
+
+  private static readonly J2000_MS_ = Date.UTC(2000, 0, 1, 12);
 
   /** Single-entry memo for calculateTimeVariables_, keyed on Date.getTime() */
   private static timeVariablesCacheMs_: number | null = null;
-  private static timeVariablesCacheJ_ = 0;
   private static timeVariablesCacheGmst_ = 0 as GreenwichMeanSiderealTime;
 }

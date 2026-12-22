@@ -8,7 +8,7 @@ import { RungeKutta4Propagator } from '../../propagator/RungeKutta4Propagator';
 import { RungeKutta89Propagator } from '../../propagator/RungeKutta89Propagator';
 import { Sgp4 } from '../../sgp4/sgp4';
 import { EpochUTC } from '../../time/EpochUTC';
-import { jday } from '../../transforms/index';
+import { ecef2rae, eci2ecef, jday } from '../../transforms/index';
 import type { Degrees, GreenwichMeanSiderealTime, Kilometers, TleLine1, TleLine2 } from '../../types/types';
 import { GroundStation } from '../GroundStation';
 import { Satellite } from '../Satellite';
@@ -157,11 +157,11 @@ describe('Satellite time variable arguments', () => {
   it('eci uses a supplied Julian date instead of the one derived from the date', () => {
     const later = new Date(date.getTime() + 600000);
     const viaJ = sat.eci(date, jOf(later))!;
-    const direct = sat.eci(later)!;
+    const direct = Sgp4.propagate(sat.satrec, (jOf(later) - sat.satrec.jdsatepoch) * 1440).position as typeof viaJ.position;
 
-    expect(viaJ.position.x).toBeCloseTo(direct.position.x, 6);
-    expect(viaJ.position.y).toBeCloseTo(direct.position.y, 6);
-    expect(viaJ.position.z).toBeCloseTo(direct.position.z, 6);
+    expect(viaJ.position.x).toBeCloseTo(direct.x, 6);
+    expect(viaJ.position.y).toBeCloseTo(direct.y, 6);
+    expect(viaJ.position.z).toBeCloseTo(direct.z, 6);
   });
 
   it('a supplied gmst is kept when the Julian date is derived from the date', () => {
@@ -169,11 +169,11 @@ describe('Satellite time variable arguments', () => {
     const fresh = new Date('2022-07-22T13:17:11.250Z');
     const odd = (Sgp4.gstime(jOf(fresh)) + 0.7) as GreenwichMeanSiderealTime;
     const viaDerived = sat.rae(gs, fresh, undefined, odd)!;
-    const viaExplicit = sat.rae(gs, fresh, jOf(fresh), odd)!;
+    const expected = ecef2rae(gs.llaAt(fresh)!, eci2ecef(sat.eci(fresh)!.position, odd));
     const natural = sat.rae(gs, fresh)!;
 
-    expect(viaDerived.az).toBeCloseTo(viaExplicit.az, 9);
-    expect(viaDerived.el).toBeCloseTo(viaExplicit.el, 9);
+    expect(viaDerived.az).toBeCloseTo(expected.az, 9);
+    expect(viaDerived.el).toBeCloseTo(expected.el, 9);
     expect(Math.abs(viaDerived.az - natural.az)).toBeGreaterThan(1e-3);
   });
 });

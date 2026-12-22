@@ -1,5 +1,6 @@
 import { OmmDataFormat } from '../../interfaces/OmmFormat';
 import { Satellite } from '../Satellite';
+import { Sgp4 } from '../../sgp4/sgp4';
 
 const baseOmm = {
   OBJECT_NAME: 'TEST SAT',
@@ -21,6 +22,15 @@ const baseOmm = {
 } satisfies Omit<OmmDataFormat, 'NORAD_CAT_ID'>;
 
 describe('Satellite.fromOmm', () => {
+  it('retains the fractional OMM epoch when computing elapsed minutes across leap day', () => {
+    const sat = Satellite.fromOmm({ ...baseOmm, NORAD_CAT_ID: '25544', EPOCH: '2024-060T23:59:59.611488' });
+    const actual = sat.eci(new Date('2024-03-01T00:00:00.000Z'))!;
+    const expected = Sgp4.propagate(sat.satrec, 0.388512 / 60);
+
+    expect(actual.position.x).toBeCloseTo((expected.position as typeof actual.position).x, 7);
+    expect(actual.position.y).toBeCloseTo((expected.position as typeof actual.position).y, 7);
+  });
+
   it('populates sccNum/sccNum5/sccNum6 for a standard 5-digit ID', () => {
     const sat = Satellite.fromOmm({ ...baseOmm, NORAD_CAT_ID: '25544' });
 
