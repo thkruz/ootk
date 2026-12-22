@@ -298,6 +298,18 @@ export class SunBody extends CelestialBody {
     ];
   }
 
+  /** Area of a unit circle segment subtending twice the given angle. */
+  private static segmentArea_(angle: number): number {
+    if (angle < 0.05) {
+      // At contact the linear terms cancel. Expand angle - sin(2 * angle) / 2 through angle^9.
+      const x = angle * angle;
+
+      return angle * x * (2 / 3 - x * (2 / 15 - x * (4 / 315 - x * 2 / 2835)));
+    }
+
+    return angle - Math.sin(2 * angle) / 2;
+  }
+
   /**
    * Calculates the lighting ratio for a satellite position.
    *
@@ -319,34 +331,35 @@ export class SunBody extends CelestialBody {
   lightingRatio(satPos: Vector3D<Kilometers>, sunPos: Vector3D<Kilometers>): number {
     const [sunSatAngle, aCent, aSun] = this.eclipseAngles(satPos, sunPos);
 
-    if (sunSatAngle - aCent - aSun >= -1e-10) {
+    const sum = aCent + aSun;
+    const difference = aCent - aSun;
+
+    if (sunSatAngle >= sum) {
       return 1.0;
     }
-    if (sunSatAngle <= aCent - aSun + 1e-10) {
+    if (sunSatAngle <= difference) {
       return 0.0;
     }
-    if (sunSatAngle <= aSun - aCent + 1e-10) {
+    const areaRatio = (aCent / aSun) ** 2;
+
+    if (sunSatAngle <= -difference) {
       // Annular: the whole Earth disk is in front of the solar disk.
-      return 1.0 - (aCent * aCent) / (aSun * aSun);
+      return 1 - areaRatio;
     }
 
-    // Partial overlap: a1, a2 are the distances from the Sun and Earth disk centres to the
-    // common chord; p1 + p2 is the overlap area (circle-segment areas).
-    const ssa2 = sunSatAngle * sunSatAngle;
-    const ssaInv = 1.0 / (2.0 * sunSatAngle);
-    const ac2 = aCent * aCent;
-    const as2 = aSun * aSun;
-    const acAsDiff = ac2 - as2;
-    const a1 = (ssa2 - acAsDiff) * ssaInv;
-    const a2 = (ssa2 + acAsDiff) * ssaInv;
-    const asr1 = Math.min(1, Math.max(-1, a1 / aSun));
-    const asr2 = Math.max(0, as2 - a1 * a1);
-    const acr1 = Math.min(1, Math.max(-1, a2 / aCent));
-    const acr2 = Math.max(0, ac2 - a2 * a2);
-    const p1 = as2 * Math.acos(asr1) - a1 * Math.sqrt(asr2);
-    const p2 = ac2 * Math.acos(acr1) - a2 * Math.sqrt(acr2);
+    // Triangle formed by the centres and one limb intersection. The half-angle
+    // formulas retain the small contact distances that acos loses near tangency.
+    const outer = sum - sunSatAngle;
+    const inner = sunSatAngle - difference;
+    const opposite = sunSatAngle + difference;
+    const perimeter = sum + sunSatAngle;
+    const visibleSun = 2 * Math.atan(Math.sqrt((inner * perimeter) / (outer * opposite)));
+    const earth = 2 * Math.atan(Math.sqrt((inner * outer) / (opposite * perimeter)));
 
-    return 1.0 - (p1 + p2) / (Math.PI * as2);
+    // Compute the visible crescent directly to avoid subtracting nearly equal disks at umbra entry.
+    const visible = SunBody.segmentArea_(visibleSun) - areaRatio * SunBody.segmentArea_(earth);
+
+    return Math.min(1, Math.max(0, 1 - areaRatio, visible / Math.PI));
   }
 
   /**
