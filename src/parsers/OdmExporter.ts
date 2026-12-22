@@ -330,9 +330,7 @@ export class OdmExporter {
     lines.push('');
 
     // Mean elements
-    const epochDate = OdmExporter.tleEpochToDate_(satellite.epochYear, satellite.epochDay);
-
-    lines.push(`EPOCH = ${OdmExporter.formatDateTime_(epochDate)}`);
+    lines.push(`EPOCH = ${OdmExporter.formatTleEpoch_(satellite.epochYear, satellite.epochDay)}`);
     lines.push(`MEAN_MOTION = ${satellite.meanMotion.toFixed(8)} [rev/day]`);
     lines.push(`ECCENTRICITY = ${satellite.eccentricity.toFixed(7)}`);
     lines.push(`INCLINATION = ${satellite.inclination.toFixed(4)} [deg]`);
@@ -348,8 +346,9 @@ export class OdmExporter {
     lines.push(`ELEMENT_SET_NO = ${OdmExporter.getElementSetNo_(satellite)}`);
     lines.push(`REV_AT_EPOCH = ${OdmExporter.getRevAtEpoch_(satellite)}`);
     lines.push(`BSTAR = ${satellite.bstar.toExponential(5)} [1/ER]`);
-    lines.push(`MEAN_MOTION_DOT = ${satellite.meanMoDev1.toExponential(5)} [rev/day2]`);
-    lines.push(`MEAN_MOTION_DDOT = ${satellite.meanMoDev2.toExponential(5)} [rev/day3]`);
+    // TLE fields store n'/2 and n''/6. Include the factors in the units.
+    lines.push(`MEAN_MOTION_DOT = ${satellite.meanMoDev1.toExponential(7)} [2rev/d**2]`);
+    lines.push(`MEAN_MOTION_DDOT = ${satellite.meanMoDev2.toExponential(5)} [6rev/d**3]`);
 
     return lines.join('\n');
   }
@@ -412,13 +411,15 @@ export class OdmExporter {
   }
 
   /**
-   * Convert TLE epoch (2-digit year + fractional day) to a Date object.
+   * Preserve the TLE's 864-microsecond ticks across the millisecond Date conversion.
    */
-  private static tleEpochToDate_(epochYear: number, epochDay: number): Date {
+  private static formatTleEpoch_(epochYear: number, epochDay: number): string {
     const fullYear = epochYear < 57 ? 2000 + epochYear : 1900 + epochYear;
-    const jan1 = new Date(Date.UTC(fullYear, 0, 1));
+    const day = Math.floor(epochDay);
+    const micros = Math.round((epochDay - day) * 86_400_000_000);
+    const date = new Date(Date.UTC(fullYear, 0, day) + Math.floor(micros / 1000));
 
-    return new Date(jan1.getTime() + (epochDay - 1) * 86400000);
+    return OdmExporter.formatDateTime_(date).slice(0, -3) + (micros % 1000).toString().padStart(3, '0');
   }
 
   /**

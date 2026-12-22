@@ -3,7 +3,7 @@
  * @description Tests for CCSDS ODM (OPM/OEM/OMM) KVN format export
  */
 
-import { OdmExporter, Satellite, TleLine1, TleLine2 } from '../../main';
+import { OdmExporter, OmmParser, Satellite, TleLine1, TleLine2 } from '../../main';
 
 const issTle1 = '1 25544U 98067A   22203.46960946  .00003068  00000+0  61583-4 0  9996' as TleLine1;
 const issTle2 = '2 25544  51.6415 161.8339 0005168  35.9781  54.7009 15.50067047350657' as TleLine2;
@@ -72,6 +72,21 @@ describe('OdmExporter.formatOem', () => {
 });
 
 describe('OdmExporter.formatOmm', () => {
+  it('round trips the TLE epoch and both nonzero derivative fields through KVN', () => {
+    const tle1 = issTle1.replace(' .00003068  00000+0', '-.12345678  12300-5') as TleLine1;
+    const text = OdmExporter.formatOmm(new Satellite({ tle1, tle2: issTle2 }));
+    const parsed = OmmParser.parse(text);
+
+    expect(parsed.meanElements.EPOCH).toBe('2022-07-22T11:16:14.257344');
+    expect(parsed.meanElements.MEAN_MOTION).toBe(15.50067047);
+    expect(parsed.meanElements.INCLINATION).toBe(51.6415);
+    expect(parsed.tleParameters).toMatchObject({
+      BSTAR: 6.1583e-5,
+      MEAN_MOTION_DOT: -0.12345678,
+      MEAN_MOTION_DDOT: 1.23e-6,
+    });
+  });
+
   it('emits mean elements and TLE-derived parameters', () => {
     const omm = OdmExporter.formatOmm(iss);
 

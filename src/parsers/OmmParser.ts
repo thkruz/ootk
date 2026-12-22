@@ -29,6 +29,29 @@ import type {
   ParsedOmm,
 } from './OmmTypes';
 
+// Keys use the units of ParsedOmm. Plain derivative units describe the full
+// derivative, while bare values and legacy OOTK day2/day3 tags are TLE coefficients.
+const ommUnits: Record<string, readonly string[]> = {
+  SEMI_MAJOR_AXIS: ['km'],
+  MEAN_MOTION: ['rev/d', 'rev/day'],
+  ECCENTRICITY: ['1'],
+  INCLINATION: ['deg'],
+  RA_OF_ASC_NODE: ['deg'],
+  ARG_OF_PERICENTER: ['deg'],
+  MEAN_ANOMALY: ['deg'],
+  GM: ['km**3/s**2'],
+  MASS: ['kg'],
+  SOLAR_RAD_AREA: ['m**2'],
+  SOLAR_RAD_COEFF: ['1'],
+  DRAG_AREA: ['m**2'],
+  DRAG_COEFF: ['1'],
+  BSTAR: ['1/ER'],
+  BTERM: ['m**2/kg'],
+  AGOM: ['m**2/kg'],
+  MEAN_MOTION_DOT: ['2rev/d**2', '2rev/day**2', 'rev/day2'],
+  MEAN_MOTION_DDOT: ['6rev/d**3', '6rev/day**3', 'rev/day3'],
+};
+
 /**
  * Parser for CCSDS Orbit Mean-Elements Message (OMM) KVN format.
  *
@@ -609,6 +632,40 @@ export class OmmParser {
     return found ? userDefined : null;
   }
 
+  private static parseFloatField_(key: string, value: string): number {
+    const bracket = value.indexOf('[');
+
+    if (bracket < 0) {
+      return parseStrictFloat(value);
+    }
+
+    const number = parseStrictFloat(value.slice(0, bracket));
+    const unit = value.slice(bracket + 1, -1).trim().replaceAll('^', '**');
+
+    if (!value.endsWith(']') || !Number.isFinite(number)) {
+      throw new ParseError(`Invalid numeric value for ${key}: ${value}`, 'OMM');
+    }
+    if (key === 'MEAN_MOTION_DOT' && (unit === 'rev/d**2' || unit === 'rev/day**2')) {
+      return number / 2;
+    }
+    if (key === 'MEAN_MOTION_DDOT' && (unit === 'rev/d**3' || unit === 'rev/day**3')) {
+      return number / 6;
+    }
+    if (ommUnits[key]?.includes(unit)) {
+      return number;
+    }
+    // Each velocity axis contributes one inverse second to the covariance unit.
+    if ((/^C[XYZ](?:_DOT)?_[XYZ](?:_DOT)?$/u).test(key)) {
+      const velocityAxes = key.split('_DOT').length - 1;
+
+      if (unit === ['km**2', 'km**2/s', 'km**2/s**2'][velocityAxes]) {
+        return number;
+      }
+    }
+
+    throw new ParseError(`Unsupported unit for ${key}: ${unit}`, 'OMM');
+  }
+
   /**
    * Parse a required float field.
    * @throws ParseError if the field is missing or not a valid number
@@ -620,7 +677,7 @@ export class OmmParser {
       throw new ParseError(`Missing required ${key} field`, 'OMM');
     }
 
-    const parsed = parseStrictFloat(value);
+    const parsed = OmmParser.parseFloatField_(key, value);
 
     if (isNaN(parsed)) {
       throw new ParseError(`Invalid numeric value for ${key}: ${value}`, 'OMM');
@@ -639,7 +696,7 @@ export class OmmParser {
       return undefined;
     }
 
-    const parsed = parseStrictFloat(value);
+    const parsed = OmmParser.parseFloatField_(key, value);
 
     return isNaN(parsed) ? undefined : parsed;
   }

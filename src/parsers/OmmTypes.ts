@@ -122,9 +122,9 @@ export interface OmmTleParameters {
   BSTAR?: number;
   /** SGP4-XP ballistic coefficient (m^2/kg) */
   BTERM?: number;
-  /** First time derivative of mean motion (rev/day^2) */
+  /** TLE coefficient, half the first derivative of mean motion (rev/day^2) */
   MEAN_MOTION_DOT?: number;
-  /** Second time derivative of mean motion (rev/day^3) */
+  /** TLE coefficient, one sixth of the second derivative of mean motion (rev/day^3) */
   MEAN_MOTION_DDOT?: number;
   /** SGP4-XP solar radiation pressure coefficient (m^2/kg) */
   AGOM?: number;
