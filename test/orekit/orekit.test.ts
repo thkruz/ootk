@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  ClassicalElements, Degrees, EpochUTC, ForceModel, Kilometers, Radians, RungeKutta4Propagator,
-  Seconds, Sgp4, Sgp4OpsMode, TleLine1, TleLine2, ecef2rae, lla2ecef,
+  ClassicalElements, Degrees, DormandPrince54Propagator, EpochUTC, ForceModel, Kilometers, Radians,
+  RungeKutta4Propagator, RungeKutta89Propagator, Seconds, Sgp4, Sgp4OpsMode, TleLine1, TleLine2, ecef2rae, lla2ecef,
 } from '../../src/main';
 
 type Vec = [number, number, number];
@@ -65,6 +65,37 @@ describe('Orekit 14.0 reference comparisons', () => {
         expect(distance(integrated.position, p)).toBeLessThan(1e-4);
         expect(distance(integrated.velocity, v)).toBeLessThan(1e-7);
       }
+    });
+  }
+
+  for (const Solver of [DormandPrince54Propagator, RungeKutta89Propagator]) {
+    it(`${Solver.name} stays within 1 mm of the circular Kepler reference after one day`, () => {
+      const sample = data.kepler.find(([[a, e], dt]) => a === 7000 && e === 0 && dt === 86400);
+
+      if (!sample) {
+        throw new Error('Missing circular one-day reference');
+      }
+      const [[semimajorAxis, eccentricity, inclination, rightAscension, argPerigee, trueAnomaly], dt, p, v] = sample;
+      const elements = new ClassicalElements({ epoch, semimajorAxis, eccentricity, inclination, rightAscension, argPerigee, trueAnomaly, mu });
+      const solver = new Solver(elements.toJ2000(), new ForceModel().setGravity(mu), 1e-11);
+      const actual = solver.propagate(epoch.roll(dt));
+
+      expect(distance(actual.position, p)).toBeLessThan(1e-6);
+      expect(distance(actual.velocity, v)).toBeLessThan(1e-9);
+    });
+  }
+
+  for (const [[semimajorAxis, eccentricity, inclination, rightAscension, argPerigee, trueAnomaly], dt, p, v] of data.kepler) {
+    if (dt !== -3600 && dt !== 86400) {
+      continue;
+    }
+    it(`RK8/9 ninth-order advancement at default tolerance, a=${semimajorAxis} km, t=${dt} s`, () => {
+      const elements = new ClassicalElements({ epoch, semimajorAxis, eccentricity, inclination, rightAscension, argPerigee, trueAnomaly, mu });
+      const solver = new RungeKutta89Propagator(elements.toJ2000(), new ForceModel().setGravity(mu), undefined, { advancementOrder: 9 });
+      const actual = solver.propagate(epoch.roll(dt));
+
+      expect(distance(actual.position, p)).toBeLessThan(1e-6);
+      expect(distance(actual.velocity, v)).toBeLessThan(1e-9);
     });
   }
 
