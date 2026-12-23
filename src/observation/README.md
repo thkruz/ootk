@@ -35,3 +35,27 @@ const average = countDoppler(first, last, frequencyHz);
 Range, range rate and light time use the code group delay. Doppler and carrierLightTime use the opposite first-order ionospheric sign on the same signal events. The radio model uses the supplied coefficients only when present. It cannot infer them from weather. Do not use the full-column correction for a transmitter below or inside the ionosphere.
 
 Use countDoppler with matching link endpoints and correction settings to predict an interval average. It uses the complete round-trip phase path for radar. The observation's dopplerFactor describes reception at one instant. Shift is positive for approach. The broadcast model has piecewise branches, so a count crossing a cutoff can differ sharply from an instantaneous derivative.
+
+## Finite-distance radio pointing
+
+Use `traceRadioRay` for the apparent direction and Earth clearance of a neutral-atmosphere ray. For an existing geometric RAE observation, use `traceRadioRayFromRae(stationHeightKm, rae, profile)`. Both take radians and kilometres. The latter derives the target height from the uncorrected slant range and elevation on the same sphere.
+
+```ts
+const ray = traceRadioRay({
+  stationHeightKm: 3,
+  targetHeightKm: 500,
+  elevation: (-Math.PI / 180) as Radians,
+  profile: 'exponential',
+});
+
+if (ray.visible) {
+  // At geometric −1° the ray leaves at about −0.447° and turns at 2.762 km.
+  console.log(ray.apparentElevation, ray.bending, ray.tangentHeightKm);
+}
+```
+
+The default `global` profile uses the ITU-R P.835 reference atmosphere. Choose `low-latitude` or `high-latitude-winter` for the corresponding climatology, or `exponential` for the P.834 approximation. `radioRefractiveIndex(heightKm, profile)` returns the dimensionless index. These models omit local weather variations, ducting, terrain and the ionosphere.
+
+Heights refer to the 6370 km P.834 sphere. Use ground stations from 0 through 8 km and targets strictly higher than the station. This keeps turning points below the first seasonal temperature boundary at 8.5 km. `minimumElevation` is the geometric grazing limit at the specified target height. A ray can start upward even at negative geometric elevation. A turning ray starts downward and reaches its lowest height before ascending. Surface tangency counts as visible. Blocked rays return null pointing, bending and tangent height.
+
+Radio visibility is separate from geometric access, antenna masks and timing. The tracer leaves RAE, access intervals, light time, range, Doppler and existing observation visibility checks unchanged. Do not feed a bent elevation into the straight-path delay models.

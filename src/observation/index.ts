@@ -36,3 +36,6 @@ export { countDoppler, type CountDoppler } from './CountDoppler';
 export { earthShapiroDelay } from './Shapiro';
 export { klobucharDelay, type KlobucharModel, type IonosphericDelay } from './Ionosphere';
 export type { SignalOptions } from './signalLeg';
+
+export { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
+export { traceRadioRay, traceRadioRayFromRae, type RadioRayOptions, type RadioRay } from './RadioRay';
