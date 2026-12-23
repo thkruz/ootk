@@ -11,6 +11,11 @@ import org.orekit.frames.*;
 import org.orekit.orbits.*;
 import org.orekit.propagation.analytical.tle.*;
 import org.orekit.time.*;
+import org.orekit.propagation.analytical.KeplerianPropagator;
+import org.orekit.signal.AdjustableEmitterSignalTimer;
+import org.orekit.signal.SignalReceptionCondition;
+import org.hipparchus.geometry.euclidean.threed.Rotation;
+import org.hipparchus.geometry.euclidean.threed.RotationConvention;
 import org.orekit.utils.*;
 
 // Standalone reference process. The only input from OOTK is a list of TLE pairs.
@@ -72,6 +77,31 @@ class Generate {
         state("maneuver", "[60,270]", coast.shiftedBy(30).getPVCoordinates());
     }
 
+    static double signalRange(AdjustableEmitterSignalTimer timer, Vector3D site, double dt) {
+        var spin = new Rotation(Vector3D.PLUS_K, dt * 7.292115e-5, RotationConvention.VECTOR_OPERATOR);
+        var reception = new SignalReceptionCondition(epoch.shiftedBy(dt), spin.applyTo(site), axes);
+        return Constants.SPEED_OF_LIGHT * timer.computeDelay(reception);
+    }
+
+    static void signals() {
+        var site = new Vector3D(6378137, 0, 0);
+        double mu = 3.986004418e14;
+        for (double r : new double[]{6878137, 26578137, 42164137}) {
+            for (double speed : new double[]{-1, 1.26}) {
+                var p = new Vector3D(.98, .16, .11).normalize().scalarMultiply(r);
+                var v = Vector3D.crossProduct(Vector3D.PLUS_K, p).normalize().scalarMultiply(speed * Math.sqrt(mu / r));
+                var orbit = new CartesianOrbit(new PVCoordinates(p, v), axes, epoch, mu);
+                var source = new KeplerianPropagator(orbit);
+                var timer = new AdjustableEmitterSignalTimer(source);
+                double h = .1;
+                double range = signalRange(timer, site, 0);
+                double rate = (8 * (signalRange(timer, site, h) - signalRange(timer, site, -h))
+                    - signalRange(timer, site, 2*h) + signalRange(timer, site, -2*h)) / (12*h);
+                state("signal", "[" + range + "," + rate + "]", orbit.getPVCoordinates());
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         // Two bodies at closest approach in SI. Relative position is perpendicular
         // to relative velocity. Generate the search inputs by propagating backwards.
@@ -107,6 +137,7 @@ class Generate {
         }
         inversion();
         maneuvers();
+        signals();
         BufferedReader lines = new BufferedReader(new InputStreamReader(System.in));
         String first;
         int id = 0;

@@ -65,3 +65,7 @@ Run `node test/orekit/generate.mjs` to regenerate the inversion rows in `vectors
 ## Maneuver interpolation
 
 Generate.maneuvers supplies J2000-relative Cartesian states from Orekit 14. The maneuver rows hold [duration in seconds, elapsed seconds], position in km and velocity in km/s. At 180 seconds, a QSW vector of (−3, 4, 12) m/s is applied as an impulse or over 60 seconds. The finite burn uses Cartesian DP853 and constant thrust with negligible mass loss. The coast starts from terminal position and velocity only, excluding thrust acceleration. Run `node test/orekit/generate.mjs` to refresh the rows used by `maneuver.test.ts`.
+
+## One-way signals
+
+Generate.signals uses Orekit 14 AdjustableEmitterSignalTimer with a Keplerian emitter and a receiver rotating about the inertial z axis. Each signal row contains [one-way range in m, range rate in m/s], initial position in km and initial velocity in km/s. Range rate comes from a five-point centered difference of signal delay at 0.1 s spacing. The three orbital radii each have a retrograde circular case and a faster eccentric case. Run `node test/orekit/generate.mjs` to regenerate these rows. The TypeScript test uses independent RK8/9 trajectories and checks constant-velocity solutions separately.
