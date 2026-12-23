@@ -29,7 +29,8 @@ import { J2000 } from './J2000';
 import { Vector3D } from '../operations/Vector3D';
 import { EpochUTC } from '../time/EpochUTC';
 import { earthGravityParam, MINUTES_PER_DAY, RAD2DEG, TAU } from '../utils/constants';
-import { clamp, matchHalfPlane, newtonNu } from '../utils/functions';
+import { ellipticMeanAnomaly } from '../utils/ellipticMeanAnomaly';
+import { newtonNu } from '../utils/functions';
 import { EquinoctialElements } from './EquinoctialElements';
 import { StateVector } from './StateVector';
 
@@ -381,13 +382,7 @@ export class ClassicalElements {
     const t = this.epoch;
     const n = this.meanMotion;
     const delta = propEpoch.difference(t);
-    const cosV = Math.cos(this.trueAnomaly);
-    let eaInit = Math.acos(clamp((this.eccentricity + cosV) / (1 + this.eccentricity * cosV), -1, 1));
-
-    eaInit = matchHalfPlane(eaInit, this.trueAnomaly);
-    let maInit = eaInit - this.eccentricity * Math.sin(eaInit);
-
-    maInit = matchHalfPlane(maInit, eaInit);
+    const maInit = ellipticMeanAnomaly(this.trueAnomaly, this.eccentricity);
     const maFinal = (maInit + n * delta) % TAU;
     // Newton-Raphson on Kepler's equation. (Fixed-point iteration E = M + e sin E, capped at
     // 32 steps, stopped hundreds of km short near perigee for e > ~0.7.)
@@ -402,10 +397,8 @@ export class ClassicalElements {
         break;
       }
     }
-    const cosEaFinal = Math.cos(eaFinal);
-    let vFinal = Math.acos(clamp((cosEaFinal - this.eccentricity) / (1 - this.eccentricity * cosEaFinal), -1, 1));
-
-    vFinal = matchHalfPlane(vFinal, eaFinal);
+    const v = Math.atan2(Math.sqrt((1 - ecc) * (1 + ecc)) * Math.sin(eaFinal), Math.cos(eaFinal) - ecc);
+    const vFinal = v < 0 ? v + TAU : v;
 
     return new ClassicalElements({
       epoch: propEpoch,

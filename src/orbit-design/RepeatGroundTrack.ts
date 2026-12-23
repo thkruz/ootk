@@ -482,17 +482,18 @@ export class RepeatGroundTrack {
   ): Array<{ revs: number; days: number }> {
     const candidates: Array<{ revs: number; days: number }> = [];
 
-    // Calculate approximate revs/day range from altitude
-    const minSma = (minAlt + ALTITUDE_REFERENCE_RADIUS_KM) as Kilometers;
-    const maxSma = (maxAlt + ALTITUDE_REFERENCE_RADIUS_KM) as Kilometers;
-
-    // Period = 2π * sqrt(a³/μ) seconds
-    const minPeriod = TAU * Math.sqrt((minSma * minSma * minSma) / Earth.mu);
-    const maxPeriod = TAU * Math.sqrt((maxSma * maxSma * maxSma) / Earth.mu);
-
-    // Revs per day (higher altitude = fewer revs)
-    const minRevsPerDay = secondsPerSiderealDay / maxPeriod;
-    const maxRevsPerDay = secondsPerSiderealDay / minPeriod;
+    // Bound (n + Mdot + omegadot) / (omegaE - Omegadot) from calculate().
+    // For an orbit clear of Earth, p >= Re (at least one equator crossing has r <= p),
+    // so K <= J2. Across all inclinations, including the coupled sun-synchronous case,
+    // the latitude rate factor is in [1 - 1.5 K, 1 + 4.5 K] and |Omegadot| <= 1.5 n K.
+    const minSma = Math.max(minAlt, 0) + ALTITUDE_REFERENCE_RADIUS_KM;
+    const maxSma = maxAlt + ALTITUDE_REFERENCE_RADIUS_KM;
+    const minMotion = Math.sqrt(Earth.mu / maxSma ** 3);
+    const maxMotion = Math.sqrt(Earth.mu / minSma ** 3);
+    const earthRotationRate = TAU / secondsPerSiderealDay;
+    const maxNodeRate = 1.5 * maxMotion * Earth.j2;
+    const minRevsPerDay = minMotion * (1 - 1.5 * Earth.j2) / (earthRotationRate + maxNodeRate);
+    const maxRevsPerDay = maxMotion * (1 + 4.5 * Earth.j2) / (earthRotationRate - maxNodeRate);
 
     // Generate all valid R/D combinations
     for (let d = 1; d <= maxDays; d++) {

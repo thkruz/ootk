@@ -127,3 +127,11 @@ These tests use fixed vectors and require no Java installation.
 - `swath.test.ts` checks ground intersections against Orekit and independent ray geometry. The width conversion uses the local sphere and saturates at the horizon before the existing 0.2° safety margin.
 - `teme.test.ts` rotates the same input position and velocity independently in each direction. Orekit 14 FramesFactory.getNonInterpolatingTransform between EME2000 and TEME uses transformVector with no EOP data. The ERFA matrix is rz(eqeq94(TT), pnm80(TT)) and its inverse is its transpose. OOTK applies the complementary terms at every epoch, consistent with ERFA and the GAST rotation. Orekit's IERSConventions.IAU1994ResolutionC7 applies them from 1997 onward. The GMST check includes Earth spin in the fixed-frame velocity.
 - `solarGravity.test.ts` compares solar acceleration and propagated states with matched Earth and Sun gravitational parameters. Independent integration with SciPy DOP853 and direct JPL DE440 interpolation checks the Orekit reference. Only solar gravity uses the new geometric Sun vector.
+
+## Maneuver planning, orbit design, access events and Walker spacing
+
+- `burnPlanning.test.ts` checks node selection and combined transfer costs near small angles. Orekit 14 Keplerian orbits and independent high-precision calculations supply the controls. Node times use the next crossing when the orbit starts exactly on the node.
+- `apsis.test.ts` checks signed coasts from either side of apoapsis against Orekit and a 60-digit solve of Kepler's equation. The shared signed mean anomaly conversion preserves the sine when cosine rounds to ±1.
+- `repeatGroundTrack.test.ts` compares J2-adjusted repeat orbits with independent Delaunay calculations and Orekit DSSTZonal rates. The search bounds assume orbits clear of Earth.
+- `accessEvents.test.ts` uses a fixed Earth to isolate window detection. Orekit elevation and range crossings agree with separate Cartesian geometry and root bisection. Subdivision at mask vertices assumes monotonic azimuth motion of less than 180° per step.
+- `walkerSpacing.test.ts` checks the nominal true-anomaly grid and an Orekit TLEPropagator position in TEME. Orekit WalkerConstellation spaces mean anomalies. TLE propagation and nominal slot geometry are separate comparisons.

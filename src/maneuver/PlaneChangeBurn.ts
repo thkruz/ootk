@@ -17,10 +17,16 @@
 
 import { ClassicalElements } from '../coordinate/ClassicalElements';
 import { Kilometers, Radians, Seconds } from '../types/types';
+import { ellipticMeanAnomaly } from '../utils/ellipticMeanAnomaly';
 import { EpochUTC } from '../time/EpochUTC';
-import { clamp, matchHalfPlane } from '../utils/functions';
 
 const TAU = 2 * Math.PI;
+
+function wrapPositive(angle: number): Radians {
+  const remainder = angle % TAU;
+
+  return (remainder < 0 ? remainder + TAU : remainder) as Radians;
+}
 
 /** Result of a plane change burn computation. */
 export interface PlaneChangeBurnResult {
@@ -75,12 +81,12 @@ export class PlaneChangeBurn {
     const e = elements.eccentricity;
     const n = elements.meanMotion; // rad/s
     const w = elements.argPerigee;
-    const v = elements.trueAnomaly;
+    const v = wrapPositive(elements.trueAnomaly);
 
     // True anomaly at ascending node: v_an = -w (mod 2π) = (2π - w)
-    const vAscending = ((TAU - w) % TAU) as Radians;
+    const vAscending = wrapPositive(-w);
     // True anomaly at descending node: v_dn = π - w (mod 2π)
-    const vDescending = ((Math.PI - w + TAU) % TAU) as Radians;
+    const vDescending = wrapPositive(Math.PI - w);
 
     const tAscending = PlaneChangeBurn.timeFromTrueAnomaly_(v, vAscending, e, n);
     const tDescending = PlaneChangeBurn.timeFromTrueAnomaly_(v, vDescending, e, n);
@@ -131,15 +137,14 @@ export class PlaneChangeBurn {
 
     const burnEpoch = elements.epoch.roll(timeToBurn as Seconds);
 
-    // Propagate to the burn epoch to get the true anomaly at the node
-    const elementsAtBurn = elements.propagate(burnEpoch);
-
-    // Speed (vis-viva) and flight-path angle at the burn point
-    const eAtBurn = elementsAtBurn.eccentricity;
-    const nuAtBurn = elementsAtBurn.trueAnomaly;
-    const r = elementsAtBurn.semimajorAxis * (1 - eAtBurn ** 2) / (1 + eAtBurn * Math.cos(nuAtBurn));
-    const vMag = Math.sqrt(elements.mu * (2 / r - 1 / elements.semimajorAxis));
-    const flightPathAngle = Math.atan2(eAtBurn * Math.sin(nuAtBurn), 1 + eAtBurn * Math.cos(nuAtBurn));
+    // At a whole-orbit delay the selected node fixes the anomaly exactly. Repropagating
+    // through the rounded epoch can move the burn off the line of nodes.
+    const nuAtBurn = Number.isInteger(burnDelayOrbits)
+      ? wrapPositive((nodeType === 'ascending' ? 0 : Math.PI) - elements.argPerigee)
+      : elements.propagate(burnEpoch).trueAnomaly;
+    const e = elements.eccentricity;
+    const vMag = PlaneChangeBurn.velocityAtTrueAnomaly(elements.semimajorAxis, e, nuAtBurn, elements.mu);
+    const flightPathAngle = Math.atan2(e * Math.sin(nuAtBurn), 1 + e * Math.cos(nuAtBurn));
 
     const deltaInc = targetInclinationRad - elements.inclination;
     const deltaV = PlaneChangeBurn.computeDeltaV(vMag, deltaInc, flightPathAngle);
@@ -149,13 +154,13 @@ export class PlaneChangeBurn {
     // At a descending node, the geometry is symmetric.
     const postBurnElements = new ClassicalElements({
       epoch: burnEpoch,
-      semimajorAxis: elementsAtBurn.semimajorAxis,
-      eccentricity: elementsAtBurn.eccentricity,
+      semimajorAxis: elements.semimajorAxis,
+      eccentricity: elements.eccentricity,
       inclination: targetInclinationRad as Radians,
-      rightAscension: elementsAtBurn.rightAscension,
-      argPerigee: elementsAtBurn.argPerigee,
-      trueAnomaly: elementsAtBurn.trueAnomaly,
-      mu: elementsAtBurn.mu,
+      rightAscension: elements.rightAscension,
+      argPerigee: elements.argPerigee,
+      trueAnomaly: nuAtBurn,
+      mu: elements.mu,
     });
 
     return {
@@ -173,37 +178,14 @@ export class PlaneChangeBurn {
    */
   private static timeFromTrueAnomaly_(v1: Radians, v2: Radians, e: number, n: number): number {
     // Convert both true anomalies to mean anomalies
-    const ma1 = PlaneChangeBurn.trueToMeanAnomaly_(v1, e);
-    const ma2 = PlaneChangeBurn.trueToMeanAnomaly_(v2, e);
+    const ma1 = ellipticMeanAnomaly(v1, e);
+    const ma2 = ellipticMeanAnomaly(v2, e);
 
-    // Mean anomaly difference (always positive, forward in time)
-    let deltaMa = ma2 - ma1;
+    // An exact crossing means the next orbit. Even a tiny positive interval is
+    // a future crossing and must survive until the epoch is rounded.
+    const deltaMa = ma2 - ma1;
 
-    if (deltaMa < 0) {
-      deltaMa += TAU;
-    }
-    // If delta is essentially zero, it means we're already at the node
-    // and need a full orbit
-    if (deltaMa < 1e-10) {
-      deltaMa = TAU;
-    }
-
-    return deltaMa / n;
-  }
-
-  /**
-   * Convert true anomaly to mean anomaly.
-   */
-  private static trueToMeanAnomaly_(v: Radians, e: number): number {
-    const cosV = Math.cos(v);
-    let ea = Math.acos(clamp((e + cosV) / (1 + e * cosV), -1, 1));
-
-    ea = matchHalfPlane(ea, v);
-    let ma = ea - e * Math.sin(ea);
-
-    ma = matchHalfPlane(ma, ea);
-
-    return ma;
+    return (deltaMa <= 0 ? deltaMa + TAU : deltaMa) / n;
   }
 
   /**
