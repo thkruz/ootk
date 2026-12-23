@@ -19,8 +19,8 @@ import { ValidationError } from '../errors';
 import type { Radians } from '../types/types';
 import type { RAE } from './RAE';
 import { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
-import { detectRadioDucts } from './RadioDuct';
-import { solveRadioRay } from './radioRaySolver';
+import { solveRadioBranches } from './radioBranches';
+import { radialLeg, solveRadioRay } from './radioRaySolver';
 
 export interface RadioRayOptions {
   /** Station and target heights above the 6370 km reference sphere, in km. */
@@ -35,8 +35,8 @@ export interface RadioRayOptions {
 type ResolvedRadioRay = {
   profile: RadioProfile;
   geometricElevation: Radians;
-  /** Lowest geometric elevation reaching this target height without crossing Earth. */
-  minimumElevation: Radians;
+  /** Lowest geometric elevation found. Ducts can leave gaps above this limit. */
+  minimumElevation: Radians | null;
 } & ({
   kind: 'blocked';
   visible: false;
@@ -45,6 +45,10 @@ type ResolvedRadioRay = {
   tangentHeightKm: null;
 } | ({
   visible: true;
+  stationHeightKm: number;
+  targetHeightKm: number;
+  /** Neutral optical path length in km, excluding ionospheric delay. */
+  opticalLengthKm: number;
   apparentElevation: Radians;
   /** Signed correction to add to geometric elevation, in radians. */
   bending: Radians;
@@ -63,11 +67,15 @@ export type RadioRay = ResolvedRadioRay | {
 };
 
 /** Trace a neutral-atmosphere radio ray to a higher target. Visibility considers only the reference sphere. */
-export function traceRadioRay(options: RadioRayOptions & { profile?: string }): ResolvedRadioRay;
+export function traceRadioRay(options: RadioRayOptions & { profile?: string }): ResolvedRadioRay & { minimumElevation: Radians };
 // eslint-disable-next-line no-redeclare
 export function traceRadioRay(options: RadioRayOptions): RadioRay;
 // eslint-disable-next-line no-redeclare
 export function traceRadioRay(options: RadioRayOptions): RadioRay {
+  return traceRadioPaths(options).primary;
+}
+
+function validateRay(options: RadioRayOptions): void {
   const { stationHeightKm: h, targetHeightKm: target, elevation, profile = 'global' } = options;
 
   if (!Number.isFinite(h) || h < 0 || h > 8) {
@@ -81,24 +89,53 @@ export function traceRadioRay(options: RadioRayOptions): RadioRay {
   }
   // Check the profile even for rays that bypass the atmosphere calculation.
   radioRefractiveIndex(h, profile);
-  if (typeof profile === 'object' && detectRadioDucts(profile, target).length > 0) {
-    return {
-      kind: 'duct', profile, geometricElevation: elevation, visible: null,
-      minimumElevation: null, apparentElevation: null, bending: null, tangentHeightKm: null,
+}
+
+export type RadioPath = Extract<RadioRay, { visible: true }>;
+
+export interface RadioPaths {
+  /** Direct and single lower-turn paths ordered by decreasing apparent elevation. */
+  paths: RadioPath[];
+  /** Highest launch when available, otherwise an occultation or unresolved result. */
+  primary: RadioRay;
+  /** False when reachability remains uncertain. */
+  complete: boolean;
+}
+
+/** Resolve the finite endpoint problem without selecting paths by received power. */
+export function traceRadioPaths(options: RadioRayOptions): RadioPaths {
+  const { stationHeightKm: h, targetHeightKm: target, elevation, profile = 'global' } = options;
+
+  validateRay(options);
+  const standard = typeof profile === 'string' ? solveRadioRay(h, target, elevation, profile) : null;
+  const result = typeof profile === 'object' ? solveRadioBranches(h, target, elevation, profile) : null;
+  const minimumElevation = (standard?.minimumElevation ?? result?.minimumElevation ?? null) as Radians | null;
+  const candidates = result?.paths ?? (!standard || standard.apparentElevation === null ? [] : [
+    {
+      apparentElevation: standard.apparentElevation, tangentHeightKm: standard.tangentHeightKm,
+    },
+  ]);
+  const common = { profile, geometricElevation: elevation, minimumElevation };
+  const paths = candidates.map(({ apparentElevation, tangentHeightKm }): RadioPath => {
+    const base = tangentHeightKm ?? h;
+    const leg = radialLeg(base, profile);
+    const opticalLengthKm = leg.opticalLength(h - base) +
+      leg.opticalLength(target - base, tangentHeightKm === null ? apparentElevation : 0);
+    const visible = {
+      ...common, stationHeightKm: h, targetHeightKm: target, visible: true as const, apparentElevation: apparentElevation as Radians,
+      bending: (apparentElevation - elevation) as Radians, opticalLengthKm,
     };
-  }
-  const ray = solveRadioRay(h, target, elevation, profile);
-  const common = { profile, geometricElevation: elevation, minimumElevation: ray.minimumElevation as Radians };
 
-  if (ray.kind === 'blocked') {
-    return { ...common, kind: 'blocked', visible: false, apparentElevation: null, bending: null, tangentHeightKm: null };
-  }
-  const apparentElevation = ray.apparentElevation as Radians;
-  const visible = { ...common, visible: true as const, apparentElevation, bending: (apparentElevation - elevation) as Radians };
+    return tangentHeightKm === null ? { ...visible, kind: 'upward', tangentHeightKm }
+      : { ...visible, kind: 'turning', tangentHeightKm };
+  });
 
-  return ray.kind === 'turning'
-    ? { ...visible, kind: 'turning', tangentHeightKm: ray.tangentHeightKm as number }
-    : { ...visible, kind: 'upward', tangentHeightKm: null };
+  const complete = result?.complete ?? true;
+  const missing = { ...common, apparentElevation: null, bending: null, tangentHeightKm: null };
+  const primary: RadioRay = paths[0] ?? (complete ? { ...missing, kind: 'blocked', visible: false }
+    : { ...missing, kind: 'duct', visible: null, minimumElevation: null });
+
+  return { paths, primary, complete };
 }
 
 /** Use an uncorrected geometric slant range and elevation, leaving the observation unchanged. */

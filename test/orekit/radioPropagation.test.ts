@@ -40,14 +40,15 @@ describe('Measured radio propagation', () => {
     expect(() => analyzeRadioLaunch(profile, 0, 500, 0 as Radians)).toThrow();
   });
 
-  it('distinguishes a potentially ambiguous inverse solution from a known launch', () => {
+  it('finds an escaping launch even when a near-horizontal launch is trapped', () => {
     const profile = createMeasuredRadioProfile([0, 0.1].map((heightKm) => ({
       heightKm, pressurePa: (315 - 300 * heightKm) * 25000 / 77.6, temperatureK: 250, waterVaporPressurePa: 0,
     })));
 
     expect(radioRefractiveIndex(0.05, profile)).toBeCloseTo(1.0003, 12);
     expect(traceRadioRay({ profile, stationHeightKm: 0, targetHeightKm: 500, elevation: 0 as Radians }))
-      .toMatchObject({ kind: 'duct', visible: null, minimumElevation: null, apparentElevation: null });
+      .toMatchObject({ kind: 'upward', visible: true });
+    expect(analyzeRadioLaunch(profile, 0, 500, 0 as Radians).trapped).toBe(true);
     expect(analyzeRadioLaunch(profile, 0, 500, 0.01 as Radians).trapped).toBe(false);
   });
 });

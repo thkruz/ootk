@@ -38,7 +38,13 @@ export { klobucharDelay, type KlobucharModel, type IonosphericDelay } from './Io
 export type { SignalOptions } from './signalLeg';
 
 export { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
+export { traceRadioPaths, type RadioPath, type RadioPaths } from './RadioRay';
 export { traceRadioRay, traceRadioRayFromRae, type RadioRayOptions, type RadioRay } from './RadioRay';
 export { createMeasuredRadioProfile, type MeasuredRadioProfile, type RadioWeatherSample } from './MeasuredRadioProfile';
 export { analyzeRadioLaunch, detectRadioDucts, type RadioDuct, type RadioLaunch } from './RadioDuct';
-export { checkRadioTerrain, type TerrainSample, type RadioTerrainResult } from './RadioTerrain';
+export { checkRadioPathTerrain, checkRadioTerrain, type TerrainSample, type RadioTerrainResult } from './RadioTerrain';
+export { parseIgraSounding, validateTerrainSampling, type IgraOptions, type IgraSounding } from './RadioData';
+export {
+  fresnelRadiusKm, knifeEdgeLossDb, radioKnifeEdge, radioFresnelClearance,
+  type RadioKnifeEdge, type RadioFresnelClearance,
+} from './RadioDiffraction';

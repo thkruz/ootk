@@ -62,7 +62,7 @@ Radio visibility is separate from geometric access, antenna masks and timing. Th
 
 ## Terrain, soundings and ducts
 
-Geometric access and horizon masks remain independent. Use `checkRadioTerrain` for a single radio path with a sampled terrain section along its ground track. Supply surface arc distances from the station in km, beginning at zero and strictly increasing to at least the target's ground projection. Supply heights relative to the same 6370 km sphere used for the radio calculation. Convert elevation data to that common reference before tracing.
+Geometric access and horizon masks remain independent. Use `checkRadioTerrain` for radio paths with a sampled terrain section along its ground track. Supply surface arc distances from the station in km, beginning at zero and strictly increasing to at least the target's ground projection. Supply heights relative to the same 6370 km sphere used for the radio calculation. Convert elevation data to that common reference before tracing.
 
 ```ts
 const profile = createMeasuredRadioProfile([
@@ -80,8 +80,60 @@ const result = checkRadioTerrain(options, [
 console.log(result.kind, result.minimumClearanceKm, result.firstObstructionKm);
 ```
 
-The example uses synthetic data. The tracer checks the interior of each linear terrain segment, including the descending leg of a turning ray. It treats grazing within 0.01 mm as clear. `kind` distinguishes `clear`, `terrain`, `earth` and `duct`. The original spherical result is in `ray`. There is no terrain download, Fresnel-zone calculation or diffraction model.
+The example uses synthetic data. The tracer checks the interior of each linear terrain segment, including the descending leg of a turning ray. It treats grazing within 0.01 mm as clear. `kind` distinguishes `clear`, `terrain`, `earth` and `duct`. The original spherical result is in `ray`. Terrain comes from the caller. Evaluate Fresnel clearance and diffraction separately.
 
 Pass at least two vertical measurements in increasing order from 0 km, including the column below an elevated station for turning and grazing paths. Weather values are total pressure and partial water vapor pressure in Pa and temperature in K. The profile uses piecewise linear refractive index and continues the last measured refractivity above the sounding with an assumed exponential decay of 0.1361 per km. The same column applies along the whole path. A single surface weather observation cannot determine the vertical gradient.
 
-`detectRadioDucts(profile, targetHeightKm)` returns layers where n(r)r decreases. For a measured profile with any such layer between zero and target height, the inverse tracer conservatively returns `kind: 'duct'` and `visible: null`, even if a particular launch could escape. Use `analyzeRadioLaunch(profile, stationHeightKm, targetHeightKm, apparentElevation)` for a specific upward launch in radians. Its critical elevation and first upper turning height describe radial reachability only. Neither function selects among multiple paths or predicts received power.
+Use `detectRadioDucts(profile, targetHeightKm)` to find intervals of decreasing n(r)r. For a known upward launch, `analyzeRadioLaunch(profile, stationHeightKm, targetHeightKm, apparentElevation)` tests whether the ray can reach that height. To connect two specified endpoints, use the inverse solver below.
+
+### Resolving paths
+
+`traceRadioPaths(options)` returns direct and single lower-turn candidates in descending order of apparent elevation. `traceRadioRay(options)` returns the same primary result as `traceRadioPaths(options).primary`. It selects the highest launch when multiple paths exist. This convention leaves amplitude and receiver selection to the caller.
+
+```ts
+const { paths, complete } = traceRadioPaths(options);
+for (const ray of paths) {
+  console.log(ray.apparentElevation, ray.tangentHeightKm, ray.opticalLengthKm);
+}
+```
+
+The search tests reachability through each measured layer and refines extrema in the range versus tangent-height curve. Multiple paths can exist even when no duct is detected. An intervening duct can also leave gaps in reachable elevations above `minimumElevation`. Use the returned paths to determine visibility. A null minimum or `complete === false` indicates an unresolved numerical search. When no path is found and the search is incomplete, the primary result is `kind: 'duct'` with null visibility. A completed search with no path returns `blocked`. Completeness refers to the numerical search. Very narrow extrema can escape finite sampling. This model excludes repeated reflections, upper turns beyond the target and paths around the globe.
+
+`checkRadioTerrain(options, terrain, maxGapKm)` tries paths in the same order until one clears terrain. Use `checkRadioPathTerrain(ray, terrain, maxGapKm)` for individual paths. The optional gap limit rejects sparse samples before interpolation. Choose it from the source resolution and required ridge detail. `validateTerrainSampling(terrain, maxGapKm)` returns the largest spacing in km. No gap limit applies by default.
+
+### Measured soundings
+
+Use one uncompressed NOAA IGRA v2 record with its header. The parser uses pressure, geopotential height, temperature and relative humidity from the same level. It converts heights to geometric km and estimates vapor pressure from relative humidity and temperature. Review skipped levels, the top height and the largest retained spacing. A usable surface row is required. Incomplete or non-increasing upper levels are skipped.
+
+```ts
+const sounding = parseIgraSounding(recordText, {
+  minimumTopKm: 10,
+  extendSurfaceToSeaLevel: true,
+});
+const observed = traceRadioPaths({
+  stationHeightKm: sounding.stationHeightKm,
+  targetHeightKm: 500,
+  elevation: 0 as Radians,
+  profile: sounding.profile,
+});
+```
+
+For an elevated station the explicit extension holds surface weather constant down to local sea level. This is an assumption for the unobserved portion of the column. Without that option elevated soundings are rejected. The optional `maxGapKm` for this parser applies vertically throughout the observed column. Treating local sea level as the spherical zero is an approximation. The parser does not download data, convert geoid datums or model balloon drift.
+
+### Fresnel screening and diffraction
+
+```ts
+const terrain = [
+  { distanceKm: 0, heightKm: 0.98 },
+  { distanceKm: 20, heightKm: 1.25 },
+  { distanceKm: 21, heightKm: 0 },
+  { distanceKm: 3000, heightKm: 0 },
+];
+for (const ray of paths) {
+  const zone = radioFresnelClearance(options, ray, terrain, 1.57542e9);
+  const edge = radioKnifeEdge(options, ray, terrain[1], 1.57542e9);
+  console.log(zone.clearanceFraction, edge.idealLossDb);
+}
+```
+
+Use the same geometry and profile object used to solve the ray. The clearance fraction is signed normal clearance divided by the first free-space Fresnel radius. The scan compares supplied interior points and can miss an intrusion between samples. `radioKnifeEdge` models a single isolated sharp edge with the ideal Fresnel integral. `fresnelRadiusKm` and `knifeEdgeLossDb` expose the underlying calculations. On curved rays the chord distances and local normal clearance give a screening approximation. Do not add losses for several crests or infer received power from a ray's optical length. Focusing, antenna patterns and coherent multipath interference require additional models.

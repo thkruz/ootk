@@ -16,7 +16,8 @@
  */
 
 import { ValidationError } from '../errors';
-import { traceRadioRay, type RadioRay, type RadioRayOptions } from './RadioRay';
+import { validateTerrainSampling } from './RadioData';
+import { traceRadioPaths, type RadioPath, type RadioRay, type RadioRayOptions } from './RadioRay';
 import { radioRayPath } from './radioRaySolver';
 
 export interface TerrainSample {
@@ -40,20 +41,6 @@ export interface RadioTerrainResult {
 
 const DISTANCE_TOLERANCE = 1e-7;
 const HEIGHT_TOLERANCE = 1e-8;
-
-function validateTerrain(terrain: readonly TerrainSample[]): void {
-  if (terrain.length === 0 || terrain[0].distanceKm !== 0) {
-    throw new ValidationError('Terrain must start at zero ground distance');
-  }
-  let last = -1;
-
-  for (const { distanceKm, heightKm } of terrain) {
-    if (!Number.isFinite(distanceKm) || distanceKm <= last || !Number.isFinite(heightKm)) {
-      throw new ValidationError('Terrain distances must increase strictly and all values must be finite');
-    }
-    last = distanceKm;
-  }
-}
 
 // A non-ducting ray has increasing local slope on both legs. Subtracting a
 // linear terrain segment preserves convexity. Check endpoints separately.
@@ -107,17 +94,45 @@ function entry(fn: (distance: number) => number, start: number, blocked: number)
  * through at least the target's surface distance (within 0.1 mm). Tangency is
  * clear within 0.01 mm. This models radial clearance, excluding diffraction.
  */
-export function checkRadioTerrain(options: RadioRayOptions, terrain: readonly TerrainSample[]): RadioTerrainResult {
-  validateTerrain(terrain);
-  const ray = traceRadioRay(options);
+export function checkRadioTerrain(options: RadioRayOptions, terrain: readonly TerrainSample[],
+  maxGapKm?: number): RadioTerrainResult {
+  validateTerrainSampling(terrain, maxGapKm);
+  const { paths, primary, complete } = traceRadioPaths(options);
+  const first = checkPath(terrain, primary);
 
+  if (first.kind !== 'terrain') {
+    return first;
+  }
+  for (const ray of paths.slice(1)) {
+    const other = checkPath(terrain, ray);
+
+    if (other.visible) {
+      return other;
+    }
+  }
+  if (!complete) {
+    return { ...first, kind: 'duct', visible: null };
+  }
+
+  return first;
+}
+
+/** Evaluate terrain against one specified branch, without re-solving the endpoints. */
+export function checkRadioPathTerrain(ray: RadioPath, terrain: readonly TerrainSample[],
+  maxGapKm?: number): RadioTerrainResult {
+  validateTerrainSampling(terrain, maxGapKm);
+
+  return checkPath(terrain, ray);
+}
+
+function checkPath(terrain: readonly TerrainSample[], ray: RadioRay): RadioTerrainResult {
   if (ray.kind === 'blocked' || ray.kind === 'duct') {
     return {
       ray, kind: ray.kind === 'blocked' ? 'earth' : 'duct', visible: ray.visible,
       minimumClearanceKm: null, minimumDistanceKm: null, firstObstructionKm: null,
     };
   }
-  const { stationHeightKm, targetHeightKm } = options;
+  const { stationHeightKm, targetHeightKm } = ray;
   const path = radioRayPath(stationHeightKm, targetHeightKm, ray.profile, ray.apparentElevation, ray.tangentHeightKm);
 
   if (terrain[terrain.length - 1].distanceKm < path.distanceKm - DISTANCE_TOLERANCE) {
@@ -126,6 +141,7 @@ export function checkRadioTerrain(options: RadioRayOptions, terrain: readonly Te
   let minimumClearanceKm = stationHeightKm - terrain[0].heightKm;
   let minimumDistanceKm = 0;
   let firstObstructionKm: number | null = minimumClearanceKm < -HEIGHT_TOLERANCE ? 0 : null;
+  const layers = path.layerDistances();
   const floor = ray.tangentHeightKm ?? stationHeightKm;
 
   for (let i = 1; i < terrain.length; i++) {
@@ -145,9 +161,15 @@ export function checkRadioTerrain(options: RadioRayOptions, terrain: readonly Te
 
       return path.heightAt(s) - ((1 - t) * left.heightKm + t * right.heightKm);
     };
-    const middle = interiorMinimum(clearance, start, end);
+    const cuts = [start, ...layers.filter((s) => s > start && s < end), end];
+    const samples = [start];
 
-    for (const s of [start, middle, end]) {
+    for (let j = 1; j < cuts.length; j++) {
+      samples.push(interiorMinimum(clearance, cuts[j - 1], cuts[j]), cuts[j]);
+    }
+    let previous = start;
+
+    for (const s of samples) {
       const value = clearance(s);
 
       if (value < minimumClearanceKm) {
@@ -155,8 +177,9 @@ export function checkRadioTerrain(options: RadioRayOptions, terrain: readonly Te
         minimumDistanceKm = s;
       }
       if (firstObstructionKm === null && value < -HEIGHT_TOLERANCE) {
-        firstObstructionKm = entry(clearance, start, s);
+        firstObstructionKm = entry(clearance, previous, s);
       }
+      previous = s;
     }
   }
   const visible = firstObstructionKm === null;

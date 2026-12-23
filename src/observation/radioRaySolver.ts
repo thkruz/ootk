@@ -15,6 +15,7 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { measuredIndex, type MeasuredRadioProfile } from './MeasuredRadioProfile';
 import { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
 
 // Spherical radio propagation model (ITU-R P.834). Distances in km, angles in radians.
@@ -44,36 +45,140 @@ interface RadioRay {
   tangentHeightKm: number | null;
 }
 
+// In a sounding either end of a layer can be a grazing point. Integrate
+// outwards from the smaller n*r, using a local square-root substitution.
+function measuredLeg(base: number, profile: MeasuredRadioProfile) {
+  const { heightsKm: z, indices } = profile;
+  const r = R + base;
+  const n = measuredIndex(base, profile);
+  const last = z.length - 1;
+  const tail = z[last];
+  const next = z.findIndex((h) => h > base);
+  const slopeAt = (i: number) => (indices[i] - indices[i - 1]) / (z[i] - z[i - 1]);
+
+  function increment(y: number): number {
+    if (next < 0) {
+      return y * n + (r + y) * (n - 1) * Math.expm1(-0.1361 * y);
+    }
+    const delta = y <= z[next] - base ? y * slopeAt(next) : measuredIndex(base + y, profile) - n;
+
+    return y * n + (r + y) * delta;
+  }
+
+  function integral(distance: number, angle: number, optical: boolean): number {
+    const k = r * n * Math.cos(angle);
+    const gap = 2 * r * n * Math.sin(angle / 2) ** 2;
+    const top = base + distance;
+    let start = base;
+    let sum = 0;
+
+    function piece(a: number, b: number, slope: number | null): number {
+      const left = gap + increment(a - base);
+      const right = gap + increment(b - base);
+      const dir = left <= right ? 1 : -1;
+      const low = dir === 1 ? a : b;
+      const radius = R + low;
+      const index = measuredIndex(low, profile);
+      const derivative = index + radius * (slope ?? (-0.1361 * (index - 1)));
+      const minimum = Math.min(left, right);
+
+      if (minimum < -4e-12) {
+        return NaN;
+      }
+      const d0 = Math.max(0, minimum);
+      const shift = d0 / Math.max(Math.abs(derivative), 1e-12);
+      const lower = Math.sqrt(shift);
+      const width = (b - a) / (Math.sqrt(b - a + shift) + lower);
+      let result = 0;
+
+      for (let i = 0; i < NODES.length; i++) {
+        for (let sign = -1; sign <= 1; sign += 2) {
+          const offset = width * (1 + sign * NODES[i]) / 2;
+          const y = dir * offset * (2 * lower + offset);
+          const dn = slope === null ? (index - 1) * Math.expm1(-0.1361 * y) : slope * y;
+          const d = d0 + index * y + (radius + y) * dn;
+          const numerator = optical ? (index + dn) * (k + d) : k / (radius + y);
+
+          result += WEIGHTS[i] * width * (lower + offset) * numerator / Math.sqrt(d * (2 * k + d));
+        }
+      }
+
+      return result;
+    }
+
+    for (let i = next; i > 0 && i <= last && start < top; i++) {
+      const end = Math.min(top, z[i]);
+      const slope = slopeAt(i);
+      const peak = slope < 0 ? z[i] - (indices[i] + (R + z[i]) * slope) / (2 * slope) : Infinity;
+
+      if (peak > start && peak < end) {
+        sum += piece(start, peak, slope);
+        start = peak;
+      }
+      sum += piece(start, end, slope);
+      start = end;
+    }
+    if (start < top) {
+      const tailSlope = (h: number) => 1 + (indices[last] - 1) * Math.exp(-0.1361 * (h - tail)) * (1 - 0.1361 * (R + h));
+
+      if (tailSlope(start) < 0 && tailSlope(top) > 0) {
+        let lo = start;
+        let hi = Math.min(top, tail + 256);
+
+        for (let i = 0; i < 55; i++) {
+          const mid = (lo + hi) / 2;
+
+          if (tailSlope(mid) < 0) {
+            lo = mid;
+          } else {
+            hi = mid;
+          }
+        }
+        sum += piece(start, hi, null);
+        start = hi;
+      }
+      for (const offset of [4, 8, 32, 96, 256]) {
+        const end = Math.min(top, tail + offset);
+
+        if (end > start) {
+          sum += piece(start, end, null);
+          start = end;
+        }
+      }
+    }
+    if (start < top) {
+      sum += optical ? Math.sqrt((R + top) ** 2 - k ** 2) - Math.sqrt((R + start) ** 2 - k ** 2)
+        : Math.asin(k / (R + start)) - Math.asin(k / (R + top));
+    }
+
+    return sum;
+  }
+
+  return {
+    arc: (distance: number, angle = 0) => integral(distance, angle, false),
+    opticalLength: (distance: number, angle = 0) => integral(distance, angle, true),
+    increment, invariant: r * n,
+  };
+}
+
 /** A radial leg begins at the station or the lowest point of a turning ray. */
-function radialLeg(base: number, profile: RadioProfile) {
+export function radialLeg(base: number, profile: RadioProfile) {
+  if (typeof profile !== 'string') {
+    return measuredLeg(base, profile);
+  }
   const r = R + base;
   const n = radioRefractiveIndex(base, profile);
   // At a tangent the denominator vanishes. Interpolate n's change over the first
   // metre to avoid subtracting almost equal indices at sub-millimetre offsets.
-  const measured = typeof profile === 'object' ? profile : null;
-  const heights = measured?.heightsKm;
-  const last = heights ? heights[heights.length - 1] : 0;
-  const layers = typeof profile === 'string' ? LAYERS[profile]
-    : [...profile.heightsKm, last + 4, last + 8, last + 32, last + 96, last + 256];
-  const next = heights?.findIndex((z) => z > base) ?? -1;
+  const layers = LAYERS[profile];
   const step = 0.001;
   const dn = radioRefractiveIndex(base + step, profile) - n;
   const curvature = (radioRefractiveIndex(base + 2 * step, profile) - n - 2 * dn) / (2 * step ** 2);
-  let slope = dn / step - step * curvature;
-
-  if (measured && heights) {
-    slope = next < 0 ? -0.1361 * (n - 1)
-      : (measured.indices[next] - measured.indices[next - 1]) / (heights[next] - heights[next - 1]);
-  }
+  const slope = dn / step - step * curvature;
 
   function increment(y: number): number {
-    if (profile === 'exponential' || (measured && next < 0)) {
+    if (profile === 'exponential') {
       return y * n + (r + y) * (n - 1) * Math.expm1(-0.1361 * y);
-    }
-    if (heights) {
-      const delta = y <= heights[next] - base ? slope * y : radioRefractiveIndex(base + y, profile) - n;
-
-      return y * n + (r + y) * delta;
     }
     const delta = y < step ? y * (slope + y * curvature) : radioRefractiveIndex(base + y, profile) - n;
 
@@ -82,7 +187,7 @@ function radialLeg(base: number, profile: RadioProfile) {
 
   // Bouguer's invariant k = nr cos(a). Integrate k dr / (r sqrt((nr)^2 - k^2))
   // with u = sqrt(y + shift) to cancel the singularity even near horizontal.
-  function arc(distance: number, angle = 0): number {
+  function arc(distance: number, angle = 0, optical = false): number {
     if (distance === 0) {
       return 0;
     }
@@ -106,7 +211,9 @@ function radialLeg(base: number, profile: RadioProfile) {
           const y = start + offset * (2 * lower + offset);
           const d = gap + increment(y);
 
-          sum += WEIGHTS[i] * width * (lower + offset) * k / ((r + y) * Math.sqrt(d * (2 * k + d)));
+          const numerator = optical ? (k + d) ** 2 : k;
+
+          sum += WEIGHTS[i] * width * (lower + offset) * numerator / ((r + y) * Math.sqrt(d * (2 * k + d)));
         }
       }
       if (end === distance) {
@@ -116,10 +223,14 @@ function radialLeg(base: number, profile: RadioProfile) {
     }
     // The remaining path is straight in vacuum.
 
+    if (optical) {
+      return sum + Math.sqrt((r + distance) ** 2 - k ** 2) - Math.sqrt((r + start) ** 2 - k ** 2);
+    }
+
     return sum + (Math.asin(k / (r + start)) - Math.asin(k / (r + distance)));
   }
 
-  return { arc, increment, invariant: r * n };
+  return { arc, increment, invariant: r * n, opticalLength: (d: number, a = 0) => arc(d, a, true) };
 }
 
 /** Invert an increasing elevation function with a bracketed secant iteration. */
@@ -218,5 +329,27 @@ export function radioRayPath(h: number, target: number, profile: RadioProfile,
       -arc, (phi < 0 ? inward : outward) - arc) ** 2;
   }
 
-  return { distanceKm, heightAt };
+  // Terrain clearance need not be convex across a duct. Split at each
+  // measured layer on both legs when a search traverses such a column.
+  function layerDistances(): number[] {
+    if (typeof profile === 'string') {
+      return [];
+    }
+    const distances = [inward * R];
+
+    for (const z of profile.heightsKm) {
+      if (z > base && z < target) {
+        const arc = leg.arc(z - base, angle);
+
+        distances.push((inward + arc) * R);
+        if (z < h) {
+          distances.push((inward - arc) * R);
+        }
+      }
+    }
+
+    return distances.sort((a, b) => a - b);
+  }
+
+  return { distanceKm, heightAt, layerDistances };
 }

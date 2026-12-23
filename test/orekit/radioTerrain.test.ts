@@ -54,14 +54,14 @@ describe('Radio terrain clearance', () => {
     expect(checkRadioTerrain(vertical, [sample(0, 4)])).toMatchObject({ kind: 'terrain', firstObstructionKm: 0 });
   });
 
-  it('leaves terrain visibility unresolved when a duct prevents tracing', () => {
+  it('resolves terrain when the direct path escapes a surface duct', () => {
     const profile = createMeasuredRadioProfile([
       { heightKm: 0, pressurePa: 101300, temperatureK: 290, waterVaporPressurePa: 1500 },
       { heightKm: 0.1, pressurePa: 100000, temperatureK: 291, waterVaporPressurePa: 300 },
     ]);
 
     expect(checkRadioTerrain({ ...upward, profile }, [sample(0), sample(4000)])).toMatchObject({
-      kind: 'duct', visible: null, minimumClearanceKm: null,
+      kind: 'clear', visible: true, minimumClearanceKm: 0,
     });
   });
 
