@@ -150,11 +150,15 @@ describe('LevenbergMarquardtOD mutation', () => {
     expect(Math.abs(lm.rms - bls.rms)).toBeLessThan(1e-6);
   });
 
-  it('with epsilon 0 the damping runs away at the floor (lambda > 1e10) and converged is false', () => {
-    const { result, rows } = logged(new LevenbergMarquardtOD(noisy, off(1, 0.001)), { epsilon: 0, maxIterations: 50 });
+  it('stops without convergence when damping prevents a representable step', () => {
+    // Force the first trial to round back to the starting state. A noisy fit at
+    // its floor can also terminate normally if predicted RMS rounds to current RMS.
+    const { result, rows } = logged(new LevenbergMarquardtOD(noisy, off(1, 0.001)), {
+      epsilon: 0, lambdaInit: 1e25, outlierSigma: Infinity,
+    });
 
     expect(result.converged).toBe(false);
-    expect(result.iterations).toBeLessThan(50);
+    expect(result.iterations).toBe(1);
     // the loop ended on the damping limit: the last attempted iteration found no accepted step
     expect(rows).toHaveLength(result.iterations);
     expect(result.rms).toBeGreaterThan(1e-4);

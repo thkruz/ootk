@@ -15,7 +15,7 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { Sgp4 } from '../sgp4/sgp4';
+import { gmstFromUnixMilliseconds } from '../sgp4/siderealTime';
 import { jday } from '../transforms';
 import { Degrees, SatelliteRecord } from '../types/types';
 import { DEG2RAD, MILLISECONDS_TO_DAYS, MINUTES_PER_DAY, RAD2DEG } from '../utils/constants';
@@ -125,7 +125,7 @@ export class LaunchWindowFinder {
     // In-plane angle from the ascending node projected onto the equator.
     const nodeToSite = Math.atan2(Math.sin(u) * Math.cos(inc), Math.cos(u));
 
-    const gmst = Sgp4.gstime(LaunchWindowFinder.julianDate_(time));
+    const gmst = gmstFromUnixMilliseconds(time.getTime());
     const lst = gmst + this.options_.siteLon * DEG2RAD;
 
     return LaunchWindowFinder.normalizeDeg_((lst - nodeToSite) * RAD2DEG);

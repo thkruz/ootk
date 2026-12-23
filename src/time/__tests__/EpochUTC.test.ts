@@ -99,18 +99,11 @@ describe('EpochGPS', () => {
     expect(epoch.toGPS()).toMatchSnapshot();
   });
 
-  // gmstAngle
-  it('should calculate the GMST angle', () => {
-    const epoch = EpochUTC.fromDateTime(new Date(2021, 2, 1));
+  it('matches ERFA gmst82 at the start of March 2021', () => {
+    const epoch = EpochUTC.fromDateTime(new Date('2021-03-01T00:00:00Z'));
 
-    expect(epoch.gmstAngle()).toMatchSnapshot();
-  });
-
-  // gmstAngleDegrees
-  it('should calculate the GMST angle in degrees', () => {
-    const epoch = EpochUTC.fromDateTime(new Date(2021, 2, 1));
-
-    expect(epoch.gmstAngleDegrees()).toMatchSnapshot();
+    expect(epoch.gmstAngle()).toBeCloseTo(2.775456670797986, 12);
+    expect(epoch.gmstAngleDegrees()).toBeCloseTo(159.02195345815494, 10);
   });
 
   // Test private methods through public interface

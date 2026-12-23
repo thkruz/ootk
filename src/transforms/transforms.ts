@@ -2,7 +2,7 @@ import { ValidationError } from '../errors';
 import { DEG2RAD, PI, RAD2DEG, TAU } from '../utils/constants';
 import { Degrees, EcefVec3, EnuVec3, GreenwichMeanSiderealTime, Kilometers, LlaVec3, Radians, RaeVec3, RfVec3, RuvVec3, SezVec3, TemeVec3 } from '../types/types';
 import { Earth } from '../body/Earth';
-import { Sgp4 } from '../sgp4/sgp4';
+import { gmstFromUnixMilliseconds } from '../sgp4/siderealTime';
 import type { GroundObject } from '../objects/GroundObject';
 import type { PhasedArrayRadar } from '../sensor/PhasedArrayRadar';
 
@@ -439,7 +439,7 @@ export function calcGmst(date: Date): { gmst: GreenwichMeanSiderealTime; j: numb
     ) +
     date.getUTCMilliseconds() / 86400000;
 
-  const gmst = Sgp4.gstime(j);
+  const gmst = gmstFromUnixMilliseconds(date.getTime());
 
   return { gmst, j };
 }

@@ -135,3 +135,10 @@ These tests use fixed vectors and require no Java installation.
 - `repeatGroundTrack.test.ts` compares J2-adjusted repeat orbits with independent Delaunay calculations and Orekit DSSTZonal rates. The search bounds assume orbits clear of Earth.
 - `accessEvents.test.ts` uses a fixed Earth to isolate window detection. Orekit elevation and range crossings agree with separate Cartesian geometry and root bisection. Subdivision at mask vertices assumes monotonic azimuth motion of less than 180° per step.
 - `walkerSpacing.test.ts` checks the nominal true-anomaly grid and an Orekit TLEPropagator position in TEME. Orekit WalkerConstellation spaces mean anomalies. TLE propagation and nominal slot geometry are separate comparisons.
+
+## Interpolation, exchange and Earth rotation
+
+- `interpolation.test.ts` checks short records and moving polynomial windows against Orekit position-only Hermite interpolation and independent polynomial controls. Shared knots preserve positions. The one-sided velocity derivatives can differ.
+- `exchange.test.ts` compares TEME and EME2000 export, conic reconstruction and calendar/ordinal timestamps. State-vector export expects J2000 inputs. Convert parsed coordinates from the declared frame before exporting them.
+- `timeScales.test.ts` compares TAI, TT and applicable GPS offsets around 27 leap transitions with Orekit and ERFA. POSIX timestamps omit the inserted second.
+- `sidereal.test.ts` checks the same UTC-as-UT1 convention in ERFA gmst82 and Orekit IERS 1996 at fractional epochs. The estimation fixture uses the same station rotation as OOTK. Regenerate it after changing that convention.

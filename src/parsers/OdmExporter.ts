@@ -15,6 +15,9 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { TEME } from '../coordinate/TEME';
+import { Vector3D } from '../operations/Vector3D';
+import { EpochUTC } from '../time/EpochUTC';
 import type { J2000 } from '../coordinate/J2000';
 import { earthGravityParam, RAD2DEG } from '../utils/constants';
 import type { Satellite } from '../objects/Satellite';
@@ -83,35 +86,36 @@ export class OdmExporter {
     // State vector
     const stateEpoch = OdmExporter.formatDateTime_(date);
 
-    if (refFrame === 'EME2000') {
-      const j2k = satellite.toJ2000(date);
+    let state: J2000 | TEME;
 
-      lines.push(`EPOCH = ${stateEpoch}`);
-      lines.push(`X = ${OdmExporter.formatNumber_(j2k.position.x)} [km]`);
-      lines.push(`Y = ${OdmExporter.formatNumber_(j2k.position.y)} [km]`);
-      lines.push(`Z = ${OdmExporter.formatNumber_(j2k.position.z)} [km]`);
-      lines.push(`X_DOT = ${OdmExporter.formatNumber_(j2k.velocity.x)} [km/s]`);
-      lines.push(`Y_DOT = ${OdmExporter.formatNumber_(j2k.velocity.y)} [km/s]`);
-      lines.push(`Z_DOT = ${OdmExporter.formatNumber_(j2k.velocity.z)} [km/s]`);
+    if (refFrame === 'EME2000') {
+      state = satellite.toJ2000(date);
     } else {
       const pv = satellite.eci(date);
 
       if (!pv || !pv.position || !pv.velocity) {
         throw new Error('SGP4 propagation failed for OPM export');
       }
-      lines.push(`EPOCH = ${stateEpoch}`);
-      lines.push(`X = ${OdmExporter.formatNumber_(pv.position.x)} [km]`);
-      lines.push(`Y = ${OdmExporter.formatNumber_(pv.position.y)} [km]`);
-      lines.push(`Z = ${OdmExporter.formatNumber_(pv.position.z)} [km]`);
-      lines.push(`X_DOT = ${OdmExporter.formatNumber_(pv.velocity.x)} [km/s]`);
-      lines.push(`Y_DOT = ${OdmExporter.formatNumber_(pv.velocity.y)} [km/s]`);
-      lines.push(`Z_DOT = ${OdmExporter.formatNumber_(pv.velocity.z)} [km/s]`);
-    }
+      const { position, velocity } = pv;
 
-    // Optional Keplerian elements
+      state = new TEME(
+        EpochUTC.fromDateTime(date),
+        new Vector3D(position.x, position.y, position.z),
+        new Vector3D(velocity.x, velocity.y, velocity.z),
+      );
+    }
+    lines.push(`EPOCH = ${stateEpoch}`);
+    lines.push(`X = ${OdmExporter.formatNumber_(state.position.x)} [km]`);
+    lines.push(`Y = ${OdmExporter.formatNumber_(state.position.y)} [km]`);
+    lines.push(`Z = ${OdmExporter.formatNumber_(state.position.z)} [km]`);
+    lines.push(`X_DOT = ${OdmExporter.formatNumber_(state.velocity.x)} [km/s]`);
+    lines.push(`Y_DOT = ${OdmExporter.formatNumber_(state.velocity.y)} [km/s]`);
+    lines.push(`Z_DOT = ${OdmExporter.formatNumber_(state.velocity.z)} [km/s]`);
+
+    // Both representations share the message's REF_FRAME.
     if (options.includeKeplerian) {
       lines.push('');
-      const ce = satellite.toClassicalElements(date);
+      const ce = state.toClassicalElements(earthGravityParam);
 
       lines.push(`SEMI_MAJOR_AXIS = ${OdmExporter.formatNumber_(ce.semimajorAxis)} [km]`);
       lines.push(`ECCENTRICITY = ${ce.eccentricity.toFixed(12)}`);
@@ -229,8 +233,8 @@ export class OdmExporter {
    * Export an array of J2000 state vectors as OEM KVN.
    *
    * Unlike {@link formatOem}, which propagates a TLE-based satellite, this
-   * method serializes pre-computed state vectors directly. Useful for
-   * converting parsed ephemeris data (e.g., NASA Horizons) to CCSDS OEM.
+   * method rotates pre-computed J2000 states to the requested output frame
+   * (EME2000 by default). Convert raw OEM data in other frames to J2000 first.
    *
    * @param stateVectors - Array of J2000 state vectors to export
    * @param metadata - Object identification metadata
@@ -251,8 +255,8 @@ export class OdmExporter {
 
     const refFrame = options.refFrame ?? 'EME2000';
     const centerName = options.centerName ?? 'EARTH';
-    const startTime = stateVectors[0].epoch.toDateTime();
-    const stopTime = stateVectors[stateVectors.length - 1].epoch.toDateTime();
+    const startTime = stateVectors[0].epoch;
+    const stopTime = stateVectors[stateVectors.length - 1].epoch;
     const lines: string[] = [];
 
     // Header
@@ -272,8 +276,8 @@ export class OdmExporter {
     lines.push(`CENTER_NAME = ${centerName}`);
     lines.push(`REF_FRAME = ${refFrame}`);
     lines.push('TIME_SYSTEM = UTC');
-    lines.push(`START_TIME = ${OdmExporter.formatDateTime_(startTime)}`);
-    lines.push(`STOP_TIME = ${OdmExporter.formatDateTime_(stopTime)}`);
+    lines.push(`START_TIME = ${OdmExporter.formatEpoch_(startTime)}`);
+    lines.push(`STOP_TIME = ${OdmExporter.formatEpoch_(stopTime)}`);
     lines.push(`INTERPOLATION = ${options.interpolation ?? 'LAGRANGE'}`);
     lines.push(`INTERPOLATION_DEGREE = ${options.interpolationDegree ?? 7}`);
     lines.push('META_STOP');
@@ -281,16 +285,17 @@ export class OdmExporter {
 
     // Ephemeris data
     for (const sv of stateVectors) {
-      const epoch = OdmExporter.formatDateTime_(sv.epoch.toDateTime());
+      const epoch = OdmExporter.formatEpoch_(sv.epoch);
+      const { position, velocity } = refFrame === 'TEME' ? sv.toTEME() : sv;
 
       lines.push([
         epoch,
-        OdmExporter.formatNumber_(sv.position.x),
-        OdmExporter.formatNumber_(sv.position.y),
-        OdmExporter.formatNumber_(sv.position.z),
-        OdmExporter.formatNumber_(sv.velocity.x),
-        OdmExporter.formatNumber_(sv.velocity.y),
-        OdmExporter.formatNumber_(sv.velocity.z),
+        OdmExporter.formatNumber_(position.x),
+        OdmExporter.formatNumber_(position.y),
+        OdmExporter.formatNumber_(position.z),
+        OdmExporter.formatNumber_(velocity.x),
+        OdmExporter.formatNumber_(velocity.y),
+        OdmExporter.formatNumber_(velocity.z),
       ].join('  '));
     }
 
@@ -390,6 +395,15 @@ export class OdmExporter {
     const ms = date.getUTCMilliseconds().toString().padStart(3, '0');
 
     return `${y}-${mo}-${d}T${h}:${mi}:${s}.${ms}000`;
+  }
+
+  /** Round to microseconds before passing whole milliseconds to Date. */
+  private static formatEpoch_(epoch: EpochUTC): string {
+    const seconds = Math.floor(epoch.posix);
+    const micros = Math.round((epoch.posix - seconds) * 1e6);
+    const date = new Date(seconds * 1000 + Math.floor(micros / 1000));
+
+    return OdmExporter.formatDateTime_(date).slice(0, -3) + (micros % 1000).toString().padStart(3, '0');
   }
 
   /**

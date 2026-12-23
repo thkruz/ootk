@@ -16,8 +16,6 @@ exports[`Earth > should calculate nutation angles when given an epoch 4`] = `0.4
 
 exports[`Earth > should calculate nutation angles when given an epoch 5`] = `-0.000020415404718155446`;
 
-exports[`Earth > should calculate nutation angles when given an epoch 6`] = `2.3428439016391436`;
-
 exports[`Earth > should calculate precession angles when given an epoch 1`] = `0.0026870317857958003`;
 
 exports[`Earth > should calculate precession angles when given an epoch 2`] = `0.002335075451748929`;

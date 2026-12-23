@@ -88,7 +88,7 @@ describe('LagrangeInterpolator window selection sweep', () => {
     const order = 2 + Math.floor(rand() * 7);
     const ts = makeGrid(rand, n);
 
-    it(`seed ${seed}: n=${n}, order=${order} uses the order samples centred on the nearest sample`, () => {
+    it(`seed ${seed}: n=${n}, order=${order} uses the samples bracketing each interval`, () => {
       const interp = new LagrangeInterpolator(
         Float64Array.from(ts),
         Float64Array.from(ts, f),
@@ -98,8 +98,8 @@ describe('LagrangeInterpolator window selection sweep', () => {
       );
 
       for (const p of queries(ts, rand)) {
-        const mid = nearestIndex(ts, p);
-        const left = Math.max(0, Math.min(ts.length - order, mid - Math.floor(order / 2)));
+        const interval = ts.filter((time) => time <= p).length - 1;
+        const left = Math.max(0, Math.min(ts.length - order, interval - Math.floor((order - 1) / 2)));
         const wx = ts.slice(left, left + order);
         const j = interp.interpolate(new EpochUTC(p as Seconds))!;
         const want = newton(wx, wx.map(f), p);

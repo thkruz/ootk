@@ -18,7 +18,7 @@
 import type { SatKey, Sgp4WasmPosVel } from '../external/Sgp4WasmTypes';
 import { ValidationError } from '../errors';
 import type { SpaceObject } from '../objects/SpaceObject';
-import { Sgp4 } from '../sgp4/sgp4';
+import { gmstFromUnixMilliseconds } from '../sgp4/siderealTime';
 
 /**
  * A batch source of Earth-fixed satellite positions, the input of
@@ -75,7 +75,7 @@ function temeToEcf_(x: number, y: number, z: number, gmst: number, out: Float64A
 }
 
 function gmstAt_(date: Date): number {
-  return Sgp4.gstime(date.getTime() / MS_PER_DAY + UNIX_EPOCH_JD);
+  return gmstFromUnixMilliseconds(date.getTime());
 }
 
 /**

@@ -41,7 +41,7 @@ import { NumericalPropagatorOptions } from '../interfaces/NumericalPropagatorOpt
 import { OptionsParams } from '../interfaces/OptionsParams';
 import { SatelliteParams } from '../interfaces/SatelliteParams';
 import { Sgp4 } from '../sgp4/sgp4';
-import { gmstFromCenturies } from '../sgp4/siderealTime';
+import { gmstFromUnixMilliseconds } from '../sgp4/siderealTime';
 import { RAE } from '../observation/RAE';
 import { DormandPrince54Propagator } from '../propagator/DormandPrince54Propagator';
 import { KeplerPropagator } from '../propagator/KeplerPropagator';
@@ -1786,7 +1786,7 @@ export class Satellite extends SpaceObject {
 
       if (Satellite.timeVariablesCacheMs_ !== ms) {
         Satellite.timeVariablesCacheMs_ = ms;
-        Satellite.timeVariablesCacheGmst_ = gmstFromCenturies((ms - Satellite.J2000_MS_) / (MS_PER_DAY * 36525));
+        Satellite.timeVariablesCacheGmst_ = gmstFromUnixMilliseconds(ms);
       }
       gmst ??= Satellite.timeVariablesCacheGmst_;
 
@@ -1806,8 +1806,6 @@ export class Satellite extends SpaceObject {
 
     return { gmst, m };
   }
-
-  private static readonly J2000_MS_ = Date.UTC(2000, 0, 1, 12);
 
   /** Single-entry memo for calculateTimeVariables_, keyed on Date.getTime() */
   private static timeVariablesCacheMs_: number | null = null;
