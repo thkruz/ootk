@@ -15,11 +15,15 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { Observation } from '../observation/Observation';
 import { StateCovariance } from '../covariance/StateCovariance';
 import { J2000 } from '../coordinate/J2000';
 
 // / Batch least squares orbit determination result.
 export class BatchLeastSquaresResult {
+  /** Original observation omitted by the validated single-outlier refit, if any. */
+  rejectedObservation?: Observation;
+
   /**
    * Create a new [BatchLeastSquaresResult] object, containing the solved
    * [state], [covariance], noise-weighted root-mean-squared residual [rms], and

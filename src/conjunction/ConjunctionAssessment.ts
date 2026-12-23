@@ -103,7 +103,12 @@ export interface ConjunctionAssessmentOptions {
   /** Force model for high-fidelity propagation (optional) */
   forceModel?: ForceModel;
 
-  /** Propagate covariances using sigma-point method */
+  /**
+   * Propagate covariances to TCA with sigma points. Defaults to true for two
+   * state vectors with covariances at their state epochs and built-in dynamics.
+   * Set false for covariances already supplied at TCA. TLE and custom
+   * propagator inputs require explicit opt-in.
+   */
   propagateCovariance?: boolean;
 
   /** TCA search tolerance in seconds */
@@ -185,8 +190,6 @@ export interface ConjunctionAssessmentOptions {
 export class ConjunctionAssessment {
   private primaryProp: Propagator;
   private secondaryProp: Propagator;
-  private primaryCovSample?: CovarianceSample;
-  private secondaryCovSample?: CovarianceSample;
 
   constructor(
     private primary: ConjunctionSpaceObjectInput,
@@ -209,7 +212,7 @@ export class ConjunctionAssessment {
       endTime,
       useHighFidelity = false,
       forceModel,
-      propagateCovariance = false,
+      propagateCovariance,
       tcaTolerance = 0.001 as Seconds,
       searchStepSize = 60.0 as Seconds,
       highFidelitySeedEpoch = startTime,
@@ -223,11 +226,6 @@ export class ConjunctionAssessment {
     this.secondaryProp =
       this.secondary.propagator ??
       this.createPropagator(this.secondary, useHighFidelity, forceModel, highFidelitySeedEpoch);
-
-    // Initialize covariance samples if requested
-    if (propagateCovariance) {
-      this.initializeCovarianceSamples(startTime, useHighFidelity, forceModel);
-    }
 
     // Find Time of Closest Approach (TCA)
     const candidate = tcaSearchMode === 'coarse-to-fine'
@@ -258,14 +256,26 @@ export class ConjunctionAssessment {
     let primaryCovariance: StateCovariance | undefined;
     let secondaryCovariance: StateCovariance | undefined;
 
-    if (this.primaryCovSample && this.secondaryCovSample && this.primary.radius && this.secondary.radius) {
+    // Keep samples local to this assessment. A later call can use a different
+    // window, force model or already-propagated covariances.
+    const automatic = [this.primary, this.secondary].every((obj) =>
+      obj.state && obj.covariance && !obj.tle && !obj.propagator,
+    );
+    const sample = (obj: ConjunctionSpaceObjectInput) => this.covarianceSample_(
+      obj, startTime, propagateCovariance === undefined && !useHighFidelity ? undefined : forceModel,
+    );
+    const propagate = (propagateCovariance ?? automatic) && this.primary.radius && this.secondary.radius;
+    const primarySample = propagate ? sample(this.primary) : undefined;
+    const secondarySample = propagate ? sample(this.secondary) : undefined;
+
+    if (primarySample && secondarySample && this.primary.radius && this.secondary.radius) {
       // Propagate covariance samples to TCA
-      this.primaryCovSample.propagate(tca);
-      this.secondaryCovSample.propagate(tca);
+      primarySample.propagate(tca);
+      secondarySample.propagate(tca);
 
       // Each desampled covariance is in its own object's RIC frame
-      primaryCovariance = this.primaryCovSample.desampleRIC();
-      secondaryCovariance = this.secondaryCovSample.desampleRIC();
+      primaryCovariance = primarySample.desampleRIC();
+      secondaryCovariance = secondarySample.desampleRIC();
 
       // Rotate the secondary into the primary RIC frame before summing (same frame as relativeState)
       combinedCovariance = ProbabilityOfCollision.combineCovarianceMatrices(
@@ -765,38 +775,15 @@ export class ConjunctionAssessment {
     throw new Error('Space object must have either a TLE or state vector');
   }
 
-  /**
-   * Initializes covariance samples for both objects.
-   *
-   * @param useHighFidelity Whether to use high-fidelity propagation
-   * @param forceModel Optional force model
-   */
-  private initializeCovarianceSamples(startTime: EpochUTC, _useHighFidelity: boolean, forceModel?: ForceModel): void {
-    const fm = forceModel ?? new ForceModel().setGravity();
+  private covarianceSample_(
+    obj: ConjunctionSpaceObjectInput, start: EpochUTC, forceModel?: ForceModel,
+  ): CovarianceSample | undefined {
+    const state = obj.tle ? obj.tle.propagate(start).toJ2000() : obj.state;
+    const covariance = obj.covariance ?? (obj.tle
+      ? StateCovariance.fromSigmas([1, 1, 1, 0.001, 0.001, 0.001], CovarianceFrame.RIC)
+      : undefined);
 
-    // Primary covariance
-    if (this.primary.tle) {
-      const state = this.primary.tle.propagate(startTime).toJ2000();
-      const covariance =
-        this.primary.covariance ??
-        StateCovariance.fromSigmas([1.0, 1.0, 1.0, 0.001, 0.001, 0.001], CovarianceFrame.RIC);
-
-      this.primaryCovSample = new CovarianceSample(state, covariance, this.primary.tle, fm, fm);
-    } else if (this.primary.state && this.primary.covariance) {
-      this.primaryCovSample = new CovarianceSample(this.primary.state, this.primary.covariance, this.primary.tle, fm, fm);
-    }
-
-    // Secondary covariance
-    if (this.secondary.tle) {
-      const state = this.secondary.tle.propagate(startTime).toJ2000();
-      const covariance =
-        this.secondary.covariance ??
-        StateCovariance.fromSigmas([1.0, 1.0, 1.0, 0.001, 0.001, 0.001], CovarianceFrame.RIC);
-
-      this.secondaryCovSample = new CovarianceSample(state, covariance, this.secondary.tle, fm, fm);
-    } else if (this.secondary.state && this.secondary.covariance) {
-      this.secondaryCovSample = new CovarianceSample(this.secondary.state, this.secondary.covariance, this.secondary.tle, fm, fm);
-    }
+    return state && covariance ? new CovarianceSample(state, covariance, obj.tle, forceModel, forceModel) : undefined;
   }
 
   /**

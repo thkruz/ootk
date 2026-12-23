@@ -291,6 +291,12 @@ These methods refine an initial orbit estimate using many observations.
 
 Classical batch least squares using normal equations.
 
+Both batch and Levenberg–Marquardt fits use centered differences spanning 20 m in position and 2 mm/s in velocity. Batch convergence uses a weighted RMS change tolerance of `1e-9`. Levenberg–Marquardt stops at an absolute weighted RMS below `1e-8` or a predicted improvement no larger than `1e-12 * max(RMS, 1)`. Passing `epsilon` explicitly sets both thresholds.
+
+For tracks of six or more observations, both solvers check for a single observation with weighted residual norm above 6. A second fit excludes that entire observation. It is accepted only if it converges, lowers RMS and leaves only that observation over the threshold. The state and covariance stay at the original first epoch. Inspect `result.rejectedObservation` to see which input was excluded. Use `solve({ outlierSigma: Infinity })` to retain every observation. A maneuver or model mismatch can also produce a large residual. Review the observation and its weights before treating it as bad data.
+
+When passing fitted state vectors and their covariances to `ConjunctionAssessment`, the built-in propagators transport both covariances to closest approach by default. For inputs already expressed at closest approach use `propagateCovariance: false`. TLE and custom propagator inputs require explicit opt-in.
+
 **Pros:**
 - Processes all observations simultaneously
 - Provides state covariance estimate
@@ -351,7 +357,7 @@ const aprioriState = new J2000(
 
 // Default force model is two-body (ForceModel().setGravity()); pass one as the third argument for more
 const blsOd = new BatchLeastSquaresOD(observations, aprioriState);
-const result = blsOd.solve({ tolerance: 1e-3, maxIter: 100 }); // tolerance on the change in weighted RMS
+const result = blsOd.solve();
 // result.state (J2000 at the first observation epoch), result.covariance, result.rms, result.converged
 // solve() throws SingularMatrixError when the observations do not determine all six state components
 
@@ -424,7 +430,7 @@ const aprioriState = new J2000(
 
 // Default force model is two-body (ForceModel().setGravity()); pass one as the third argument for more
 const lmOd = new LevenbergMarquardtOD(observations, aprioriState);
-const result = lmOd.solve({ epsilon: 1e-6, maxIterations: 50 });
+const result = lmOd.solve();
 // result.state (J2000 at the first observation epoch), result.covariance, result.rms, result.converged
 // solve() throws SingularMatrixError when the observations do not determine all six state components
 

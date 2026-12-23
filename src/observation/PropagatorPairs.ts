@@ -25,6 +25,19 @@ export class PropagatorPairs {
   private _high: (Propagator | null)[] = Array(6).fill(null);
   private _low: (Propagator | null)[] = Array(6).fill(null);
 
+  /** The step is the full distance between the two centered perturbations. */
+  setCentered(state: Float64Array, build: (x: Float64Array) => Propagator): void {
+    for (let i = 0; i < 6; i++) {
+      const half = this.step(i) / 2;
+      const high = state.slice();
+      const low = state.slice();
+
+      high[i] += half;
+      low[i] -= half;
+      this.set(i, build(high), build(low));
+    }
+  }
+
   set(index: number, high: Propagator, low: Propagator): void {
     this._high[index] = high;
     this._low[index] = low;

@@ -39,3 +39,49 @@ const json = '{\n' + Object.entries(rows).map(([key, values]) =>
   '  "' + key + '": [\n    ' + values.map(row => JSON.stringify(row)).join(',\n    ') + '\n  ]').join(',\n') + '\n}\n';
 writeFileSync(join(dir, 'vectors.json'), json);
 
+
+// Use a shared station orientation to isolate estimation from Earth orientation.
+// No target states, measurements or fitted values are passed to the reference.
+if (process.argv.includes('--estimation')) {
+  const { EpochUTC, ITRF, Vector3D } = await import('../../dist/main.js');
+  const epoch = EpochUTC.fromDateTimeString('2024-04-09T12:00:00Z');
+  const basis = Array.from({ length: 21 }, (_, i) => {
+    const axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+    return axes.flatMap((axis) => {
+      const site = new ITRF(epoch.roll(1436 * i), new Vector3D(...axis), new Vector3D(0, 0, 0));
+
+      return Array.from(site.toJ2000().position.toArray());
+    }).join(' ');
+  });
+  const generated = spawnSync('java', ['-cp', classpath.join(delimiter), join(dir, 'GenerateEstimation.java')], {
+    input: basis.join('\n'), encoding: 'utf8',
+  });
+
+  if (generated.status !== 0) {
+    throw generated.error || Error(generated.stderr);
+  }
+  const data = { cov: [], fits: [] };
+
+  for (const line of generated.stdout.trim().split(/\r?\n/u)) {
+    const [tag, ...items] = line.split('\t');
+
+    if (tag === 'fit') {
+      const kind = items.shift();
+      const [y, w, b, r, C, F] = items.map((value) => JSON.parse(value));
+
+      data.fits.push({ kind, y, w, b, r, C, F });
+    } else if (tag === 'cov') {
+      const [t, x, p, y] = items.map((value) => JSON.parse(value));
+
+      data.cov.push({ t, x, p, y });
+    } else if (tag === 'seed') {
+      [data.seed, data.dt] = items.map((value) => JSON.parse(value));
+    } else if (tag === 'combined') {
+      data.combined = JSON.parse(items[0]);
+    } else if (tag === 'filtered') {
+      data.filtered = JSON.parse(items[0]);
+    }
+  }
+  writeFileSync(join(dir, 'estimation.json'), JSON.stringify(data, null, 2) + '\n');
+}

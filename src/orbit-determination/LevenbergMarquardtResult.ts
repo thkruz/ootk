@@ -15,11 +15,15 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import type { Observation } from '../observation/Observation';
 import { StateCovariance } from '../covariance/StateCovariance';
 import { J2000 } from '../coordinate/J2000';
 
 // / Levenberg-Marquardt orbit determination result.
 export class LevenbergMarquardtResult {
+  /** Original observation omitted by the validated single-outlier refit, if any. */
+  rejectedObservation?: Observation;
+
   /**
    * Create a new [LevenbergMarquardtResult] object, containing the solved
    * [state], [covariance], root-mean-squared error [rms], number of

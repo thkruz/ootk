@@ -26,6 +26,7 @@ import { Vector } from '../operations/Vector';
 import { Vector3D } from '../operations/Vector3D';
 import { concat } from '../utils/functions';
 import { Observation } from '../observation/Observation';
+import { fitObservations } from './fitObservations';
 import { PropagatorPairs } from '../observation/PropagatorPairs';
 import { KeplerPropagator } from '../propagator/KeplerPropagator';
 import { Propagator } from '../propagator/Propagator';
@@ -56,8 +57,8 @@ export class BatchLeastSquaresOD {
    * @param observations List of observations.
    * @param apriori_ Apriori state estimate.
    * @param forceModel_ Spacecraft force model.
-   * @param posStep_ Position step size.
-   * @param velStep_ Velocity step size.
+   * @param posStep_ Full centered position difference in km (default 0.02).
+   * @param velStep_ Full centered velocity difference in km/s (default 2e-6).
    * @param fastDerivatives_ Use fast derivatives.
    * @returns [BatchLeastSquaresOD] object.
    */
@@ -65,8 +66,8 @@ export class BatchLeastSquaresOD {
     observations: Observation[],
     private readonly apriori_: J2000,
     private readonly forceModel_?: ForceModel,
-    private readonly posStep_: number = 1e-5,
-    private readonly velStep_: number = 1e-5,
+    private readonly posStep_: number = 0.02,
+    private readonly velStep_: number = 2e-6,
     private readonly fastDerivatives_: boolean = false,
   ) {
     this.observations_ = [...observations].sort((a, b) => a.epoch.posix - b.epoch.posix);
@@ -95,34 +96,20 @@ export class BatchLeastSquaresOD {
     return concat(state.position.toArray(), state.velocity.toArray());
   }
 
-  private setPropagatorPairs_(x0: Float64Array): void {
-    const pl = this.buildPropagator_(x0, this.fastDerivatives_);
-
-    for (let i = 0; i < 6; i++) {
-      const step = this.propPairs_.step(i);
-      const xh = x0.slice();
-
-      xh[i] += step;
-      const ph = this.buildPropagator_(xh, this.fastDerivatives_);
-
-      this.propPairs_.set(i, ph, pl);
-    }
-  }
-
   /**
    * Accumulate the normal equations A^T W A and A^T W b and the weighted RMS of the
    * residuals for the state [xNom] at the solve start epoch.
    */
-  private accumulate_(xNom: Float64Array): { atwaMat: Matrix; atwbMat: Matrix; weightedRms: number } {
+  private accumulate_(xNom: Float64Array, observations: Observation[]): { atwaMat: Matrix; atwbMat: Matrix; weightedRms: number } {
     let atwaMat = Matrix.zero(6, 6);
     let atwbMat = Matrix.zero(6, 1);
 
     this.propagator_ = this.buildPropagator_(xNom, false);
-    this.setPropagatorPairs_(xNom);
+    this.propPairs_.setCentered(xNom, (state) => this.buildPropagator_(state, this.fastDerivatives_));
     let rmsTotal = 0.0;
     let measCount = 0;
 
-    for (const ob of this.observations_) {
+    for (const ob of observations) {
       const noise = ob.noise;
       const aMat = ob.jacobian(this.propPairs_);
       const aMatTN = aMat.transpose().multiply(noise);
@@ -164,29 +151,43 @@ export class BatchLeastSquaresOD {
    * belong to the same state. If [maxIter] steps are applied without meeting the tolerance, the
    * residuals are evaluated once more at the final state and `converged` is false.
    * @param root0 Options.
-   * @param root0.tolerance Change in weighted RMS that counts as converged, relative to max(RMS, 1) (default 1e-3).
+   * @param root0.tolerance Change in weighted RMS that counts as converged, relative to max(RMS, 1) (default 1e-9).
    * @param root0.maxIter Maximum number of Gauss-Newton steps (default 250).
+   * @param root0.outlierSigma Check one isolated weighted residual above this norm (default 6, Infinity disables).
    * @param root0.printIter Print iterations.
    * @returns [BatchLeastSquaresResult] object.
    * @throws {SingularMatrixError} If the normal matrix is singular (the observations do not
    *   determine the full state). It is not caught here.
    */
   solve({
-    tolerance = 1e-3,
+    tolerance = 1e-9,
     maxIter = 250,
+    outlierSigma = 6,
     printIter = false,
   }: {
     tolerance?: number;
     maxIter?: number;
+    outlierSigma?: number;
     printIter?: boolean;
   } = {}): BatchLeastSquaresResult {
+    return fitObservations(
+      this.observations_, outlierSigma,
+      (observations) => this.solveTrack_(observations, tolerance, maxIter, printIter),
+      (state) => new RungeKutta89Propagator(state, this.forceModel_),
+    );
+  }
+
+  // Keep the original solve epoch even when the first observation is excluded.
+  private solveTrack_(
+    observations: Observation[], tolerance: number, maxIter: number, printIter: boolean,
+  ): BatchLeastSquaresResult {
     const xNom = BatchLeastSquaresOD.stateToX0_(this.nominal_);
     let weightedRms = Infinity;
     let atwaMat = Matrix.zero(6, 6);
     let converged = false;
 
     for (let iter = 0; iter < maxIter; iter++) {
-      const normal = this.accumulate_(xNom);
+      const normal = this.accumulate_(xNom, observations);
       const newWeightedRms = normal.weightedRms;
 
       atwaMat = normal.atwaMat;
@@ -210,7 +211,7 @@ export class BatchLeastSquaresOD {
 
     if (!converged) {
       // Re-evaluate at the final iterate so rms and covariance describe the returned state.
-      const normal = this.accumulate_(xNom);
+      const normal = this.accumulate_(xNom, observations);
 
       atwaMat = normal.atwaMat;
       weightedRms = normal.weightedRms;

@@ -47,3 +47,11 @@ For each extension, record the input data version, model options, reference axes
 ## Operational predictions
 
 `prediction.test.ts` checks both TCA searches against an encounter constructed at closest approach and shifted back 317.625 seconds in Orekit. It also compares padded 60-second Lagrange interpolation with direct Orekit states every 30 seconds on an eccentric retrograde orbit. Both use the same two-body gravitational parameter as OOTK.
+
+## Estimation and covariance
+
+Build the package, then run `node test/orekit/generate.mjs --estimation` to regenerate `estimation.json`. The normal generator still works without a build. Run `test/orekit/estimation.test.ts` with Vitest to use the saved results without Java.
+
+`GenerateEstimation.java` uses the Orekit Keplerian Cartesian state transition matrix to propagate correlated uncertainties and project a two-object sum into primary RIC axes. Position, velocity and both cross blocks are checked separately. The linear reference applies to small initial errors.
+
+The synthetic GEO fits use 21 observations spaced 1,436 s apart beginning 2024-04-09 12:00 UTC. Only the inertial basis of the equatorial station is shared with OOTK. Orekit supplies the trajectory and Hipparchus solves the weighted optical, radar and mixed fits with independent finite differences. The fixture uses SI units and radians. The filtered reference excludes both components of the known contaminated observation. These geometric measurements omit signal delay, visibility filtering and atmospheric effects. They do not test Earth orientation independently.
