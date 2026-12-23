@@ -1,3 +1,9 @@
+import org.orekit.models.earth.EarthStandardAtmosphereRefraction;
+import org.orekit.models.earth.troposphere.CanonicalSaastamoinenModel;
+import org.orekit.models.earth.troposphere.RevisedChaoMappingFunction;
+import org.orekit.models.earth.weather.ConstantPressureTemperatureHumidityProvider;
+import org.orekit.models.earth.weather.PressureTemperatureHumidity;
+
 import java.io.*;
 import java.util.*;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
@@ -131,6 +137,24 @@ class Generate {
         }
     }
 
+    static double[] atmosphere(double e, double height, double p, double t, double vapor) {
+        var site = new GeodeticPoint(.5, .7, height);
+        var weather = new PressureTemperatureHumidity(height, p, t, vapor, Double.NaN, Double.NaN);
+        var model = new CanonicalSaastamoinenModel(new ConstantPressureTemperatureHumidityProvider(weather));
+        var optical = new EarthStandardAtmosphereRefraction(p, t);
+        var mapping = new RevisedChaoMappingFunction();
+        var pointing = new TrackingCoordinates(0, e, 1e7);
+        var zenith = model.pathDelay(pointing, site, new double[0], AbsoluteDate.J2000_EPOCH);
+        java.util.function.DoubleUnaryOperator delay = angle -> {
+            var m = mapping.mappingFactors(new TrackingCoordinates(0, angle, 1e7), site, AbsoluteDate.J2000_EPOCH);
+            return zenith.getZh() * m[0] + zenith.getZw() * m[1];
+        };
+        double h = 1e-5;
+        double slope = (8 * (delay.applyAsDouble(e+h) - delay.applyAsDouble(e-h))
+            - delay.applyAsDouble(e+2*h) + delay.applyAsDouble(e-2*h)) / (12*h);
+        return new double[]{delay.applyAsDouble(e), slope, optical.getRefraction(e), zenith.getDelay()};
+    }
+
     public static void main(String[] args) throws Exception {
         // Two bodies at closest approach in SI. Relative position is perpendicular
         // to relative velocity. Generate the search inputs by propagating backwards.
@@ -167,6 +191,13 @@ class Generate {
         inversion();
         maneuvers();
         signals();
+        for (double[] w : new double[][]{{0, 101325, 293.15, 1200}, {800, 91200, 297, 2050}, {2750, 73300, 267, 0}}) {
+            for (double degrees : new double[]{0, 2, 5, 15, 45, 89, 89.89, 90}) {
+                double e = Math.toRadians(degrees);
+                System.out.println("atmosphere\t" + e + "\t" + Arrays.toString(w) + "\t"
+                    + Arrays.toString(atmosphere(e, w[0], w[1], w[2], w[3])));
+            }
+        }
         BufferedReader lines = new BufferedReader(new InputStreamReader(System.in));
         String first;
         int id = 0;

@@ -20,11 +20,36 @@ import { PropagationError, ValidationError } from '../errors';
 import type { EpochUTC } from '../time/EpochUTC';
 import type { Kilometers, KilometersPerSecond, Seconds } from '../types/types';
 import { cKmPerSec } from '../utils/constants';
+import { Vector3D } from '../operations/Vector3D';
+import { StationWeather, troposphericDelay } from './Atmosphere';
+import { RAE } from './RAE';
 
-/** Internal vacuum propagation leg. Anchor both radar legs to the final reception epoch. */
+// The target and site positions belong to different events. Project them
+// in the local axes at the station event, using the same inertial basis.
+function pathCorrection(
+  receiver: J2000, emitter: J2000, weather: StationWeather, uplink: boolean,
+) {
+  const site = uplink ? emitter : receiver;
+  const target = uplink ? receiver : emitter;
+  const local = RAE.fromStateVector(new J2000(site.epoch, target.position, target.velocity), site, true);
+  const { delayMeters, slopeMetersPerRadian } = troposphericDelay(local.elRad, weather);
+  const fixed = new J2000(site.epoch, target.position, Vector3D.origin as Vector3D<KilometersPerSecond>);
+  const siteRate = RAE.fromStateVector(fixed, site, true).elRateRad!;
+  const both = local.elRateRad!;
+
+  // Hold the target fixed to isolate site translation and Earth rotation.
+  // The emitting endpoint is the site only on the uplink.
+  return {
+    length: delayMeters / 1000,
+    rate: slopeMetersPerRadian * both / 1000,
+    emitterRate: slopeMetersPerRadian * (uplink ? siteRate : both - siteRate) / 1000,
+  };
+}
+
+/** Internal propagation leg. Anchor both radar legs to the final reception epoch. */
 export function solveSignalLeg(
   receiver: J2000, emitterAt: (epoch: EpochUTC) => J2000 | null,
-  reception = receiver.epoch, offset = 0 as Seconds,
+  reception = receiver.epoch, offset = 0 as Seconds, weather?: StationWeather, uplink = false,
 ) {
   let delay = 0;
   let previous: J2000 | undefined;
@@ -42,7 +67,8 @@ export function solveSignalLeg(
     const residual = reception.difference(emissionEpoch) - offset - delay;
     const position = sample.position.add(sample.velocity.scale(residual as Kilometers));
     const delta = position.subtract(receiver.position);
-    const range = delta.magnitude() as Kilometers;
+    const correction = weather ? pathCorrection(receiver, new J2000(emissionEpoch, position, sample.velocity), weather, uplink) : null;
+    const range = (delta.magnitude() + (correction?.length ?? 0)) as Kilometers;
     const next = range / cKmPerSec;
 
     if (!(range > 0 && Number.isFinite(range) && sample.velocity.magnitude() < cKmPerSec &&
@@ -59,15 +85,19 @@ export function solveSignalLeg(
 
         velocity = velocity.add(velocity.subtract(previous.velocity).scale(residual / dt as KilometersPerSecond));
       }
-      // R = |x_e(t - R/c) - x_r(t)|. Differentiate with respect to t,
+      // R = |x_e(t - R/c) - x_r(t)| + atmospheric delay in km. Differentiate with respect to t,
       // including the change of emission time as reception advances.
       const u = delta.normalize();
-      const rangeRate = u.dot(velocity.subtract(receiver.velocity)) / (1 + u.dot(velocity) / cKmPerSec);
+      const emitter = new J2000(emissionEpoch, position, velocity);
+      const path = weather ? pathCorrection(receiver, emitter, weather, uplink) : null;
+      const simultaneousRate = u.dot(velocity.subtract(receiver.velocity)) + (path?.rate ?? 0);
+      const emitterRate = u.dot(velocity) + (path?.emitterRate ?? 0);
+      const rangeRate = simultaneousRate / (1 + emitterRate / cKmPerSec);
       const dopplerFactor = 1 - rangeRate / cKmPerSec;
       const apparentState = new J2000(receiver.epoch, position, velocity.scale(dopplerFactor as KilometersPerSecond));
 
       return {
-        lightTime: next as Seconds, emitter: new J2000(emissionEpoch, position, velocity), apparentState, range,
+        lightTime: next as Seconds, emitter, apparentState, range,
         rangeRate: rangeRate as KilometersPerSecond, dopplerFactor,
       };
     }

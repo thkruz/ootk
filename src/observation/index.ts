@@ -31,3 +31,4 @@ export { RAE } from './RAE';
 
 export { oneWayObservation, type OneWayObservation } from './OneWayObservation';
 export { twoWayRadarObservation, type TwoWayRadarObservation } from './TwoWayRadarObservation';
+export { opticalRefraction, troposphericDelay, type StationWeather } from './Atmosphere';

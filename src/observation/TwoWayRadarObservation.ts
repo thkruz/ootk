@@ -19,6 +19,7 @@ import type { J2000 } from '../coordinate/J2000';
 import type { EpochUTC } from '../time/EpochUTC';
 import type { Kilometers, KilometersPerSecond, Seconds } from '../types/types';
 import { cKmPerSec } from '../utils/constants';
+import type { StationWeather } from './Atmosphere';
 import { RAE } from './RAE';
 import { solveSignalLeg } from './signalLeg';
 
@@ -41,13 +42,18 @@ export interface TwoWayRadarObservation {
 }
 
 /**
- * Predict a monostatic vacuum radar echo with instantaneous reflection.
+ * Predict a monostatic radar echo with instantaneous reflection.
  * Supply the station at reception, the target trajectory and the same station's
  * trajectory at earlier epochs. All states must use the same J2000 axes.
  * Callbacks may be queried out of order and must be smooth near emission.
- * Excludes hardware, atmosphere, relativistic and clock delays.
+ * Excludes hardware, relativistic and clock delays.
  * Use the returned range and rate as radar observables. Combining the averaged
  * range with the arrival direction does not reconstruct the physical bounce state.
+ *
+ * Supply local station weather to include neutral-atmosphere radio delay.
+ * With weather, range and Doppler include the atmosphere. Angles remain
+ * geometric. Assumes a fixed ground station, constant weather and visible rays.
+ * Without weather the model uses vacuum propagation.
  *
  * @example
  * const echo = twoWayRadarObservation(stationAt(reception), (t) => orbit.interpolate(t), stationAt);
@@ -55,11 +61,12 @@ export interface TwoWayRadarObservation {
  */
 export function twoWayRadarObservation(
   receiver: J2000, targetAt: (epoch: EpochUTC) => J2000 | null, stationAt: (epoch: EpochUTC) => J2000 | null,
+  weather?: StationWeather,
 ): TwoWayRadarObservation {
-  const down = solveSignalLeg(receiver, targetAt);
+  const down = solveSignalLeg(receiver, targetAt, receiver.epoch, 0 as Seconds, weather);
   // The bounce is the uplink reception. Use its physical velocity, not its
   // apparent velocity, and retain both delays relative to the same clock.
-  const up = solveSignalLeg(down.emitter, stationAt, receiver.epoch, down.lightTime);
+  const up = solveSignalLeg(down.emitter, stationAt, receiver.epoch, down.lightTime, weather, true);
   const lightTime = (up.lightTime + down.lightTime) as Seconds;
   const range = (0.5 * cKmPerSec * lightTime) as Kilometers;
   // dt_bounce / dt_receive equals the downlink frequency ratio. Chain the
