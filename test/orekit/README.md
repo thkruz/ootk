@@ -142,3 +142,10 @@ These tests use fixed vectors and require no Java installation.
 - `exchange.test.ts` compares TEME and EME2000 export, conic reconstruction and calendar/ordinal timestamps. State-vector export expects J2000 inputs. Convert parsed coordinates from the declared frame before exporting them.
 - `timeScales.test.ts` compares TAI, TT and applicable GPS offsets around 27 leap transitions with Orekit and ERFA. POSIX timestamps omit the inserted second.
 - `sidereal.test.ts` checks the same UTC-as-UT1 convention in ERFA gmst82 and Orekit IERS 1996 at fractional epochs. The estimation fixture uses the same station rotation as OOTK. Regenerate it after changing that convention.
+
+## IERS 2010
+
+- `cip.test.ts` checks IERS 2010 tables 5.2a, 5.2b and 5.2d. Regenerate the grouped series with `node scripts/generate-iers2010.mjs path/to/orekit.jar`. The script verifies the pinned jar hash. The runtime interpolates only the smooth TT series on a 600 s grid.
+- `eop.test.ts` checks daily [USNO finals2000A](https://maia.usno.navy.mil/ser7/finals2000A.all) records and interpolation against Orekit 14 EOPHistory. To refresh the bundled snapshot use `tsx scripts/generate-eop.ts path/to/finals2000A.all`. The generated header records the input hash. Check the coverage and forecast dates in the coordinate guide after a refresh.
+- `iers2010.test.ts` compares EME2000 and ITRF positions and velocities with Orekit 14 non-interpolating frame transforms (IERS_2010, simple EOP) and an independent ERFA rotation using bp00, xys06a, c2ixys, era00 and pom00. The position tolerance is 1 mm. Subdaily tides are excluded. The estimation fixture also uses this default for station axes.
+- `orientationOptions.test.ts` covers strict data overrides, forecasts, fallback, length of day and the pre-IERS legacy option. The GMST identity in `teme.test.ts` applies to that legacy chain.

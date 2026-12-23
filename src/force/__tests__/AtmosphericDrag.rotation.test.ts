@@ -1,11 +1,8 @@
 import { Earth, EpochUTC, ITRF, J2000, Kilometers, KilometersPerSecond, Radians, Vector3D } from '../../main';
 import { AtmosphericDrag } from '../AtmosphericDrag';
 
-/**
- * Reference copy of the pre-issue-#26 implementation: Earth.rotation stored in a fake ITRF position,
- * rotated with toJ2000(), then cross product with double casts. Kept verbatim as a regression oracle.
- */
-function oldAcceleration(drag: AtmosphericDrag, state: J2000): Vector3D {
+/** Compare against a co-rotating point at the satellite position. */
+function coRotatingAcceleration(drag: AtmosphericDrag, state: J2000): Vector3D {
   const itrfState = state.toITRF();
 
   const density = (AtmosphericDrag as any)._getHPDensity(itrfState, drag.cosine, drag.f107) as number;
@@ -13,13 +10,8 @@ function oldAcceleration(drag: AtmosphericDrag, state: J2000): Vector3D {
   if (density === 0) {
     return Vector3D.origin;
   }
-  const rotation = new ITRF(
-    state.epoch,
-    Earth.rotation as unknown as Vector3D<Kilometers>,
-    Vector3D.origin as Vector3D<KilometersPerSecond>,
-  ).toJ2000().position;
-  const vRel = state.velocity.subtract(rotation.cross(state.position) as unknown as Vector3D<KilometersPerSecond>)
-    .scale(1000.0 as KilometersPerSecond);
+  const atRest = new ITRF(state.epoch, itrfState.position, Vector3D.origin as Vector3D<KilometersPerSecond>);
+  const vRel = state.velocity.subtract(atRest.toJ2000().velocity).scale(1000 as KilometersPerSecond);
   const vm = vRel.magnitude();
   const fScale = -0.5 * density * ((drag.dragCoeff * drag.area) / drag.mass) * vm;
 
@@ -41,9 +33,9 @@ describe('AtmosphericDrag Earth-rotation handling (ootk issue #26)', () => {
     mk('2005-03-20T00:00:00.000Z', 180, 0, 7.8, 0),
   ];
 
-  it.each(states.map((s, i) => [i, s] as const))('matches the old implementation, state %i (rel 1e-12)', (_i, state) => {
+  it.each(states.map((s, i) => [i, s] as const))('matches a co-rotating atmosphere, state %i (rel 1e-12)', (_i, state) => {
     const a = drag.acceleration(state);
-    const ref = oldAcceleration(drag, state);
+    const ref = coRotatingAcceleration(drag, state);
 
     expect(ref.magnitude()).toBeGreaterThan(0);
     for (const k of ['x', 'y', 'z'] as const) {

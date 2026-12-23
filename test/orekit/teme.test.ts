@@ -99,9 +99,9 @@ describe('TEME equation of the equinoxes', () => {
     }
   });
 
-  it.each(cases)('reduces to GMST and Earth spin on $date', ({ date }) => {
+  it.each(cases)('reduces to GMST and Earth spin with the legacy model on $date', ({ date }) => {
     const epoch = EpochUTC.fromDateTime(new Date(date));
-    const fixed = new TEME(epoch, position, velocity).toJ2000().toITRF();
+    const fixed = new TEME(epoch, position, velocity).toJ2000().toITRF({ model: 'legacy' });
     const c = Math.cos(epoch.gmstAngle());
     const s = Math.sin(epoch.gmstAngle());
     const x = c * position.x + s * position.y;

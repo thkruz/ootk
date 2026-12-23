@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 import {
-  EpochUTC, ITRF, J2000, Kilometers, KilometersPerSecond, MetersPerSecond, Moon, MoonBody, Sun, SunBody,
+  defaultEarthOrientationData, EpochUTC, ITRF, J2000, Kilometers, KilometersPerSecond, MetersPerSecond, Moon, MoonBody, Sun, SunBody,
   Vector3D,
 } from '../../main';
 import { Earth } from '../../body/Earth';
@@ -169,8 +169,10 @@ describe('AtmosphericDrag Harris-Priester density through acceleration()', () =>
     const rhoMax = max0 * (max1 / max0) ** frac;
     const cosPsi = bulge.dot(itrf.position.normalize());
     const rho = rhoMin + (rhoMax - rhoMin) * ((1 + cosPsi) / 2) ** (n / 2);
-    // Earth rotation vector in J2000: rotate the ITRF z unit vector, scale by rate.
-    const zAxis = new ITRF(epoch, km(0, 0, 1), zeroV).toJ2000().position.scale(Earth.rotation.z);
+    // Apply polar motion to the intermediate z axis before expressing it in J2000.
+    const { xp, yp, lod } = defaultEarthOrientationData.at(epoch)!;
+    const pole = km(Math.sin(xp), -Math.sin(yp) * Math.cos(xp), Math.cos(yp) * Math.cos(xp));
+    const zAxis = ITRF.rotateToJ2000(pole, epoch).scale(Earth.rotation.z * (1 - lod / 86400));
     const r = s.position;
     const vE = kmps(
       zAxis.y * r.z - zAxis.z * r.y,

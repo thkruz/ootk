@@ -35,6 +35,7 @@
  * occur. The original file names re-export from here to preserve import paths.
  */
 
+import { terrestrialRotation, type EarthOrientationOptions } from './iers2010';
 import { Earth } from '../body/Earth';
 import type { NutationAngles } from '../body/NutationAngles';
 import type { PrecessionAngles } from '../body/PrecessionAngles';
@@ -182,10 +183,21 @@ export class J2000 extends StateVector {
 
   /**
    * Converts the coordinates from J2000 to the International Terrestrial Reference Frame (ITRF).
-   * This is an ECI to ECEF transformation.
+   * Uses IERS 2010 and bundled Earth orientation data where available. Outside the
+   * table, UTC stands in for UT1 and pole and length-of-day corrections are zero.
+   * @param options Optional Earth orientation override or legacy model.
    * @returns The ITRF coordinates.
    */
-  toITRF(): ITRF {
+  toITRF(options?: EarthOrientationOptions): ITRF {
+    const rotation = terrestrialRotation(this.epoch, options);
+
+    if (rotation) {
+      const position = rotation.forward(this.position);
+      const transport = rotation.transport(position);
+
+      return new ITRF(this.epoch, position, rotation.forward(this.velocity).subtract(transport));
+    }
+
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
     const ast = (this.epoch.gmstAngle() + n.eqEq) as Radians;
@@ -218,7 +230,7 @@ export class J2000 extends StateVector {
   toTEME(): TEME {
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
-    // Use the same equation of the equinoxes as the GAST rotation in toITRF().
+    // Use the same equation of the equinoxes as the legacy GAST rotation.
     const rMOD = this.position
       .rotZ(-p.zeta as Radians)
       .rotY(p.theta)
@@ -298,16 +310,21 @@ export class ITRF extends StateVector {
 
   /**
    * Rotates a free vector from ITRF to J2000 at an epoch, without building a state. Applies the
-   * same chain as {@link ITRF.toJ2000} (Greenwich apparent sidereal time about Z, nutation, then
-   * IAU-76 precession; Vallado, Fundamentals of Astrodynamics and Applications, 4th ed.,
-   * section 3.7) to the vector only. No velocity transport term (omega x r) is added, so this is
-   * the right call for directions and angular velocities, e.g. the Earth rotation vector.
-   * The unit type is preserved.
+   * same rotation as {@link ITRF.toJ2000} without velocity transport. The unit type is preserved.
    * @param vector Vector expressed in ITRF (any unit).
    * @param epoch Epoch of the rotation.
+   * @param options Same orientation settings as the state transform.
    * @returns The same vector expressed in J2000, in the same unit.
    */
-  static rotateToJ2000<U extends number>(vector: Vector3D<U>, epoch: EpochUTC): Vector3D<U> {
+  static rotateToJ2000<U extends number>(
+    vector: Vector3D<U>, epoch: EpochUTC, options?: EarthOrientationOptions,
+  ): Vector3D<U> {
+    const rotation = terrestrialRotation(epoch, options);
+
+    if (rotation) {
+      return rotation.inverse(vector);
+    }
+
     return ITRF.rotateWithAngles_(vector, ITRF.j2000Angles_(epoch));
   }
 
@@ -339,9 +356,17 @@ export class ITRF extends StateVector {
    * Converts the current coordinate to the J2000 coordinate system. This is an Earth-Centered Inertial (ECI) coordinate
    * system with the origin at the center of the Earth.
    * @see https://en.wikipedia.org/wiki/Epoch_(astronomy)#Julian_years_and_J2000
+   * @param options Use the same options as the forward transform for a round trip.
    * @returns The coordinate in the J2000 coordinate system.
    */
-  toJ2000(): J2000 {
+  toJ2000(options?: EarthOrientationOptions): J2000 {
+    const rotation = terrestrialRotation(this.epoch, options);
+
+    if (rotation) {
+      const transport = rotation.transport(this.position);
+
+      return new J2000(this.epoch, rotation.inverse(this.position), rotation.inverse(this.velocity.add(transport)));
+    }
     const angles = ITRF.j2000Angles_(this.epoch);
     const rJ2000 = ITRF.rotateWithAngles_(this.position, angles);
     const vJ2000 = ITRF.rotateWithAngles_(
@@ -431,7 +456,7 @@ export class TEME extends StateVector {
   toJ2000(): J2000 {
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
-    // Use the same equation of the equinoxes as the GAST rotation in toITRF().
+    // Use the same equation of the equinoxes as the legacy GAST rotation.
     const rMOD = this.position
       .rotZ(-n.eqEq as Radians)
       .rotX(n.eps)

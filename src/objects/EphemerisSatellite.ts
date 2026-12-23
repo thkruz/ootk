@@ -17,6 +17,7 @@
 
 import type { ClassicalElements } from '../coordinate/ClassicalElements';
 import { ITRF } from '../coordinate/ITRF';
+import type { EarthOrientationOptions } from '../coordinate/iers2010';
 import { J2000 } from '../coordinate/J2000';
 import { TEME } from '../coordinate/TEME';
 import { CubicSplineInterpolator } from '../interpolator/CubicSplineInterpolator';
@@ -388,13 +389,13 @@ export class EphemerisSatellite extends SpaceObject {
    * @param date - The time to calculate for (defaults to now)
    * @throws Error if the date is outside the coverage window or the center body is not the Earth
    */
-  override toITRF(date?: Date): ITRF {
+  override toITRF(date?: Date, options?: EarthOrientationOptions): ITRF {
     if (this.centerBody_ !== CenterBody.EARTH) {
       throw new Error(`ITRF is undefined for an ephemeris centered on ${this.centerBody_}`);
     }
     const j2000 = this.toJ2000(date);
 
-    return j2000.toITRF();
+    return j2000.toITRF(options);
   }
 
   /**

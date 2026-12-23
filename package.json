@@ -15,6 +15,7 @@
   "module": "dist/main.js",
   "types": "dist/main.d.ts",
   "files": [
+    "THIRD_PARTY_NOTICES.txt",
     "dist"
   ],
   "sideEffects": false,

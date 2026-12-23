@@ -28,6 +28,7 @@ import { FormatTle } from '../coordinate/FormatTle';
 import { Geodetic } from '../coordinate/Geodetic';
 import type { ClassicalElements } from '../coordinate/index';
 import { ITRF } from '../coordinate/ITRF';
+import type { EarthOrientationOptions } from '../coordinate/iers2010';
 import { J2000 } from '../coordinate/J2000';
 import { RIC } from '../coordinate/RIC';
 import { TEME } from '../coordinate/TEME';
@@ -932,8 +933,8 @@ export class Satellite extends SpaceObject {
    * @param date The date for which to convert the position. Defaults to the current date.
    * @returns The satellite's position in the ITRF at the specified date.
    */
-  override toITRF(date: Date = new Date()): ITRF {
-    return this.toJ2000(date).toITRF();
+  override toITRF(date: Date = new Date(), options?: EarthOrientationOptions): ITRF {
+    return this.toJ2000(date).toITRF(options);
   }
 
   /**
