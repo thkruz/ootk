@@ -117,11 +117,9 @@ describe('Sun shadow', () => {
     expect(Sun.shadow(epoch, sat(20000, 0))).toBe(true);
   });
 
-  it('shadow boundary is a cone narrowing behind the Earth: 6378.137 - tan(0.269 deg) * distance', () => {
-    // 20000 km behind: limit = 6378.137 - 0.0046953 * 20000 = 6284.2 km
+  it('umbra narrows with distance behind Earth', () => {
     expect(Sun.shadow(epoch, sat(20000, 6260))).toBe(true);
     expect(Sun.shadow(epoch, sat(20000, 6310))).toBe(false);
-    // 7000 km behind: limit = 6378.137 - 32.9 = 6345.3 km
     expect(Sun.shadow(epoch, sat(7000, 6320))).toBe(true);
     expect(Sun.shadow(epoch, sat(7000, 6370))).toBe(false);
   });
@@ -131,9 +129,9 @@ describe('Sun shadow', () => {
   });
 
   it('stretches z by a/b: the polar offset is judged against the scaled sphere', () => {
-    // z = 6280 behind by 20000: scaled z = 6280 * 6378.137/6356.7523 = 6301 > 6284.2 limit: lit (unscaled would be shadow)
+    // z = 6280 behind by 20000: scaled z = 6280 * 6378.137/6356.7523 = 6301 > 6286 limit: lit (unscaled would be shadow)
     expect(Sun.shadow(epoch, sHat.scale(-20000 as Kilometers).add(v(0, 0, 6280)))).toBe(false);
-    // z = 6250 -> scaled 6271 < 6284.2: shadow
+    // z = 6250 -> scaled 6271 < 6286: shadow
     expect(Sun.shadow(epoch, sHat.scale(-20000 as Kilometers).add(v(0, 0, 6250)))).toBe(true);
   });
 });
@@ -572,15 +570,12 @@ describe('Moon (Meeus chapters 47 to 53, 1992 April 12 0h TD)', () => {
     expect(Moon.getIlluminationFraction(MEEUS_MOON)).toBeCloseTo(0.6786, 2);
   });
 
-  it('illumination from an observer position uses (1 - cos elongation)/2', () => {
+  it('keeps the same fraction for observers on the same ray from the Moon', () => {
     const k = Moon.getIlluminationFraction(MEEUS_MOON, v(0, 0, 0));
+    const halfway = Moon.eci(MEEUS_MOON).scale(0.5) as Vector3D<Kilometers>;
 
-    // Meeus elongation psi = 110.79 deg: (1 - cos 110.79)/2 = 0.6776
-    expect(k).toBeCloseTo(0.6776, 2);
-    // an observer placed at the Moon's position... displaced toward the Sun changes the angle
-    const near = Moon.getIlluminationFraction(MEEUS_MOON, Moon.eci(MEEUS_MOON).scale(0.5) as Vector3D<Kilometers>);
-
-    expect(near).not.toBeCloseTo(k, 3);
+    expect(k).toBe(Moon.getIlluminationFraction(MEEUS_MOON));
+    expect(Moon.getIlluminationFraction(MEEUS_MOON, halfway)).toBeCloseTo(k, 8);
   });
 
   it('phase angle (elongation of the Moon from the Sun in ecliptic longitude) is about 111 deg', () => {
@@ -606,51 +601,32 @@ describe('Moon (Meeus chapters 47 to 53, 1992 April 12 0h TD)', () => {
   });
 });
 
-describe('Moon getPhase (mean synodic month model)', () => {
-  const L = 2551442778;
-  const NEW0 = 947178840000;
+describe('Moon getPhase (ecliptic longitude crossings)', () => {
+  it('reports the first strictly future crossing for each event even before J2000', () => {
+    for (const t of [Date.UTC(1990, 1, 3), Date.UTC(2024, 0, 1)]) {
+      const { next } = Moon.getPhase(t);
 
-  it('on a mean new moon the quarters fall at L/4 steps in order first quarter, full, third quarter, new', () => {
-    const t = NEW0 + 10 * L;
-    const p = Moon.getPhase(t);
-
-    expect(p.next.newMoon.value).toBe(t + L);
-    expect(p.next.firstQuarter.value).toBe(t + L / 4);
-    expect(p.next.fullMoon.value).toBe(t + L / 2);
-    expect(p.next.thirdQuarter.value).toBe(t + (3 * L) / 4);
-    expect(p.next.type).toBe('firstQuarter');
-    expect(p.next.value).toBe(t + L / 4);
-    expect(p.next.date).toBe(new Date(t + L / 4).toISOString());
-    expect(p.next.fullMoon.date).toBe(new Date(t + L / 2).toISOString());
-    expect(p.next.newMoon.date).toBe(new Date(t + L).toISOString());
-  });
-
-  it('events are all in the future and each type is the soonest one', () => {
-    const base = NEW0 + 10 * L;
-    const cases: [number, string][] = [[0.1, 'firstQuarter'], [0.3, 'fullMoon'], [0.6, 'thirdQuarter'], [0.9, 'newMoon']];
-
-    for (const [frac, type] of cases) {
-      const t = base + frac * L;
-      const p = Moon.getPhase(t);
-
-      expect(p.next.type).toBe(type);
       for (const k of ['newMoon', 'fullMoon', 'firstQuarter', 'thirdQuarter'] as const) {
-        expect(p.next[k].value).toBeGreaterThan(t);
-        expect(p.next[k].value).toBeLessThanOrEqual(t + L);
+        expect(next[k].value).toBeGreaterThan(t);
+        expect(next[k].value).toBeLessThan(t + 31 * 86400000);
+        expect(next[k].date).toBe(new Date(next[k].value).toISOString());
       }
-      expect(p.next.value).toBe(Math.min(p.next.newMoon.value, p.next.fullMoon.value, p.next.firstQuarter.value, p.next.thirdQuarter.value));
+      expect(next.value).toBe(Math.min(next.newMoon.value, next.fullMoon.value, next.firstQuarter.value, next.thirdQuarter.value));
+      expect(next.date).toBe(new Date(next.value).toISOString());
     }
   });
 
-  it('handles dates before the 2000 reference new moon (negative modulus)', () => {
-    const t = NEW0 - 5 * L + 0.1 * L;
-    const p = Moon.getPhase(t);
+  it('advances exactly once at each reported millisecond, including the new moon wrap', () => {
+    let t = Date.UTC(2024, 0, 1);
 
-    expect(p.next.type).toBe('firstQuarter');
-    expect(p.next.firstQuarter.value).toBeCloseTo(t + 0.15 * L, -1);
-    expect(p.next.newMoon.value).toBeCloseTo(t + 0.9 * L, -1);
-    expect(p.next.fullMoon.value).toBeCloseTo(t + 0.4 * L, -1);
-    expect(p.next.thirdQuarter.value).toBeCloseTo(t + 0.65 * L, -1);
+    for (const type of ['thirdQuarter', 'newMoon', 'firstQuarter', 'fullMoon', 'thirdQuarter'] as const) {
+      const { next } = Moon.getPhase(t);
+
+      expect(next.type).toBe(type);
+      expect(next.value).toBe(next[type].value);
+      expect(Moon.getPhase(next.value - 1).next.value).toBe(next.value);
+      t = next.value;
+    }
   });
 
   it('accepts a Date or a number and reports the physical phase of real full and new moons', () => {
@@ -770,13 +746,13 @@ describe('Sun getTimes published suncalc reference (2013-03-05, lat 50.5, lon 30
   });
 });
 
-describe('Moon getPhase published suncalc vectors and phase table', () => {
-  it('2013-03-05 UTC: fraction, phase value and bright-limb angle match the published values', () => {
-    const p = Moon.getPhase(new Date(Date.UTC(2013, 2, 5, 0, 0, 0)));
+describe('Moon getPhase reference vectors and phase table', () => {
+  it('agrees with ERFA moon98, epv00, ecm06 and pap on 2013-03-05 UTC', () => {
+    const p = Moon.getPhase(Date.UTC(2013, 2, 5));
 
-    expect(p.fraction).toBeCloseTo(0.4848068202456373, 9);
-    expect(p.phaseValue).toBeCloseTo(0.7548368838538762, 9);
-    expect(p.angle).toBeCloseTo(1.6732942678578346, 9);
+    expect(Math.abs(p.fraction - 0.49120082)).toBeLessThan(2e-5);
+    expect(Math.abs(p.phaseValue - 0.75320056)).toBeLessThan(5e-6);
+    expect(Math.abs(p.angle - 1.67773404)).toBeLessThan(2e-5);
   });
 
   it('every phase of one lunation carries its own id, name, emoji, code, css and weight', () => {

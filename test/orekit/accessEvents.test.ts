@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AccessCalculator, Degrees, GroundStation, HorizonProfile, Kilometers, SpaceObject } from '../../src/main';
+import { AccessCalculator, Degrees, EpochUTC, GroundStation, HorizonProfile, J2000, Kilometers, KilometersPerSecond, SpaceObject, Vector3D } from '../../src/main';
 
 const site = new GroundStation({ id: 9001, name: 'Equator', lat: 0 as Degrees, lon: 0 as Degrees, alt: 0 as Kilometers });
 const rad = Math.PI / 180;
@@ -79,4 +79,29 @@ describe('Constrained geometric access', () => {
 
     expect(+w.maxElevationTime).toBe(548275);
   });
+});
+
+it('ends sunlit access at the angular umbra edge without truncating geometric access', () => {
+  // Grazing 42164 km orbit. Orekit 14 DE440 geometric contact at 42725.176826 s.
+  // With OOTK apparent Sun and scaled WGS84 limb, independent tangent-cone
+  // bisection gives 42717.631113 s. The former fixed cone ran 12.822 s late.
+  const noon = Date.UTC(2024, 6, 5, 12);
+  const start = new Date(noon + 42695000);
+  const end = new Date(noon + 42755000);
+  const p = new Vector3D(-0.10151206551402171, 0.9181767613563079, 0.38294482038580796);
+  const q = new Vector3D(-0.09867781188685042, 0.373741836766531, -0.9222687942739921);
+  const n = 7.292159859051883e-5;
+  const toJ2000 = (date: Date) => {
+    const a = (+date - noon) * n / 1000;
+    const r = p.scale(Math.cos(a)).add(q.scale(Math.sin(a))).scale(42164);
+    const v = q.scale(Math.cos(a)).subtract(p.scale(Math.sin(a))).scale(42164 * n);
+
+    return new J2000(EpochUTC.fromDateTime(date), r as Vector3D<Kilometers>, v as Vector3D<KilometersPerSecond>);
+  };
+  const satellite = { toJ2000, ecef: (date: Date) => toJ2000(date).toITRF().position } as unknown as SpaceObject;
+  const geometric = AccessCalculator.calculateAccess(site, satellite, start, end);
+  const lit = AccessCalculator.calculateAccess(site, satellite, start, end, { requireSunlit: true });
+
+  expect(geometric.map((w) => [+w.start, +w.end])).toEqual([[+start, +end]]);
+  expect(lit.map((w) => [+w.start, +w.end])).toEqual([[+start, noon + 42717632]]);
 });
