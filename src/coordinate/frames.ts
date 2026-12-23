@@ -218,8 +218,7 @@ export class J2000 extends StateVector {
   toTEME(): TEME {
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
-    const eps = n.mEps + n.dEps;
-    const dPsiCosEps = (n.dPsi * Math.cos(eps)) as Radians;
+    // Use the same equation of the equinoxes as the GAST rotation in toITRF().
     const rMOD = this.position
       .rotZ(-p.zeta as Radians)
       .rotY(p.theta)
@@ -231,13 +230,13 @@ export class J2000 extends StateVector {
     const rTEME = rMOD
       .rotX(n.mEps)
       .rotZ(-n.dPsi as Radians)
-      .rotX(-eps)
-      .rotZ(dPsiCosEps) as Vector3D<Kilometers>;
+      .rotX(-n.eps)
+      .rotZ(n.eqEq) as Vector3D<Kilometers>;
     const vTEME = vMOD
       .rotX(n.mEps)
       .rotZ(-n.dPsi as Radians)
-      .rotX(-eps)
-      .rotZ(dPsiCosEps) as Vector3D<KilometersPerSecond>;
+      .rotX(-n.eps)
+      .rotZ(n.eqEq) as Vector3D<KilometersPerSecond>;
 
     return new TEME(this.epoch, rTEME, vTEME);
   }
@@ -432,16 +431,15 @@ export class TEME extends StateVector {
   toJ2000(): J2000 {
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
-    const eps = n.mEps + n.dEps;
-    const dPsiCosEps = n.dPsi * Math.cos(eps);
+    // Use the same equation of the equinoxes as the GAST rotation in toITRF().
     const rMOD = this.position
-      .rotZ(-dPsiCosEps as Radians)
-      .rotX(eps)
+      .rotZ(-n.eqEq as Radians)
+      .rotX(n.eps)
       .rotZ(n.dPsi)
       .rotX(-n.mEps);
     const vMOD = this.velocity
-      .rotZ(-dPsiCosEps as Radians)
-      .rotX(eps)
+      .rotZ(-n.eqEq as Radians)
+      .rotX(n.eps)
       .rotZ(n.dPsi)
       .rotX(-n.mEps);
     const rJ2K = rMOD

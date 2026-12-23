@@ -793,7 +793,7 @@ const geodetic = satellite.toGeodetic(date);
 
 - Transformation chain: TEME → J2000 → ITRF (IAU 1976 precession, the full 106-term IAU 1980 nutation, GAST)
 - Also no polar motion (so the result is strictly PEF rather than ITRF) and no UT1-UTC correction
-- In practice the two paths agree closely: for the ISS example above, `ecef()` and `toITRF()` differ by 2.4 cm and `lla()` and `toGeodetic()` by under 1 m in altitude. Both are limited by the missing UT1-UTC (up to 0.9 s, about 420 m along the equator) and polar motion (about 10 m), not by the choice of path
+- In practice the two paths agree closely: for the ISS example above, `ecef()` and `toITRF()` differ by about 5.8 mm and `lla()` and `toGeodetic()` by under 1 m in altitude. Both are limited by the missing UT1-UTC (up to 0.9 s, about 420 m along the equator) and polar motion (about 10 m), not by the choice of path
 - Use it when you need `J2000`/`ITRF` objects to feed other ootk APIs
 
 ### Low-Level Transform Functions
@@ -832,7 +832,7 @@ For `J2000`/`ITRF` state objects, use the class methods (`J2000.toITRF()`, `ITRF
 │    Geodetic (lat/lon/alt)                                      │
 └────────────────────────────────────────────────────────────────┘
 
-GMST PATH (faster, agrees with the path above to centimetres in position):
+GMST PATH (faster, uses the SGP4 sidereal angle):
   satellite.eci() ──► TEME ──► ecef() ──► PEF ──► lla() ──► Geodetic
                            (GMST rotation)
 ```

@@ -82,7 +82,7 @@ describe('ThirdBodyGravity against the direct-minus-indirect point-mass formula'
   });
 
   it('Sun term', () => {
-    const e = expected(Sun.eciApparent(epoch.toDateTime()), SunBody.MU);
+    const e = expected(Sun.eciGeometric(epoch.toDateTime()), SunBody.MU);
     const a = new ThirdBodyGravity(false, true).acceleration(state);
 
     expect(Math.abs(a.x - e.x)).toBeLessThan(1e-14);

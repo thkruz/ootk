@@ -118,3 +118,12 @@ The Orekit radio and mask controls remain applicable to the underlying reference
 - `radioEnsemble.test.ts` checks 100 uniformly spaced perturbations of the 500 m knot. At 421.25 km the independent radial minimum crosses the requested range at about −0.024094 N-units relative to nominal. The count and phase assertions distinguish missing and unresolved paths from pairs.
 - `radioSpreading.test.ts` uses vacuum geometry, Cartesian launch-angle sweeps and checks near merging paths. The relative derivative tolerance and caustic guard are numerical diagnostics. The method omits finite-frequency focusing.
 - Orekit supplies the shared grazing and atmospheric controls. The branch, ensemble and spreading assertions use independent references. No wave solver is required at runtime.
+
+## Hill targeting, swaths, TEME and solar gravity
+
+These tests use fixed vectors and require no Java installation.
+
+- `hillTargeting.test.ts` checks a single impulse against an independent high-precision Hill–Clohessy–Wiltshire (HCW) calculation. Orekit 14 CartesianOrbit.shiftedBy supplies a nonlinear two-body control. The linear solution misses by 8.2 cm after 1200 s in that model. Singular cases test which components can still be controlled.
+- `swath.test.ts` checks ground intersections against Orekit and independent ray geometry. The width conversion uses the local sphere and saturates at the horizon before the existing 0.2° safety margin.
+- `teme.test.ts` rotates the same input position and velocity independently in each direction. Orekit 14 FramesFactory.getNonInterpolatingTransform between EME2000 and TEME uses transformVector with no EOP data. The ERFA matrix is rz(eqeq94(TT), pnm80(TT)) and its inverse is its transpose. OOTK applies the complementary terms at every epoch, consistent with ERFA and the GAST rotation. Orekit's IERSConventions.IAU1994ResolutionC7 applies them from 1997 onward. The GMST check includes Earth spin in the fixed-frame velocity.
+- `solarGravity.test.ts` compares solar acceleration and propagated states with matched Earth and Sun gravitational parameters. Independent integration with SciPy DOP853 and direct JPL DE440 interpolation checks the Orekit reference. Only solar gravity uses the new geometric Sun vector.

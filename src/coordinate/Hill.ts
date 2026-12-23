@@ -229,40 +229,61 @@ export class Hill {
     return this.propagate(this.epoch.roll(t));
   }
 
+  /**
+   * Solve the HCW position constraints for the minimum impulse at this epoch.
+   * Treat transfer directions below epoch resolution or sqrt(machine epsilon)
+   * relative to the largest coefficient as unresolved.
+   * @throws RangeError if a requested displacement requires an unresolved direction.
+   */
   solveManeuver(waypoint: Waypoint, ignoreCrosstrack = false): Thrust {
     const t = waypoint.epoch.difference(this.epoch);
-    const w = waypoint.relativePosition;
-    const sysMat = Hill.transitionMatrix(t, this.meanMotion_);
-    const posEquationMat = new Matrix([
-      [sysMat.elements[0][0], sysMat.elements[0][1], sysMat.elements[0][2]],
-      [sysMat.elements[1][0], sysMat.elements[1][1], sysMat.elements[1][2]],
-      [sysMat.elements[2][0], sysMat.elements[2][1], sysMat.elements[2][2]],
-    ]);
-    const solnVector = w
-      .subtract(posEquationMat.multiplyVector3D(this.position)) as unknown as Vector3D<KilometersPerSecond>;
-    const velEquationMat = new Matrix([
-      [sysMat.elements[0][3], sysMat.elements[0][4], sysMat.elements[0][5]],
-      [sysMat.elements[1][3], sysMat.elements[1][4], sysMat.elements[1][5]],
-      [sysMat.elements[2][3], sysMat.elements[2][4], sysMat.elements[2][5]],
-    ]);
-    let result = velEquationMat
-      .inverse()
-      .multiplyVector3D(solnVector)
-      .subtract(this.velocity);
+    const stm = Hill.transitionMatrix(t, this.meanMotion_);
+    const coast = this.transitionWithMatrix(stm, t).position;
+    const miss = waypoint.relativePosition.subtract(coast);
+    // The velocity-to-position block is [[a, b], [-b, d]] in plane and a in the normal direction.
+    const [, , , a, b] = stm.elements[0];
+    const d = stm.elements[1][4];
+    const scale = Math.max(Math.abs(a), Math.abs(b), Math.abs(d));
+    const timeError = Number.EPSILON * Math.max(Math.abs(this.epoch.posix), Math.abs(waypoint.epoch.posix), 8 * Math.abs(t));
+    const cutoff = Math.max(timeError, Math.sqrt(Number.EPSILON) * scale);
+    const det = a * d + b * b;
+    let x = 0;
+    let y = 0;
+    let z = 0;
 
-    if (ignoreCrosstrack) {
-      result = new Vector3D(
-        result.x,
-        result.y,
-        0 as KilometersPerSecond,
-      );
+    if (Math.abs(det) > cutoff * scale) {
+      x = (d * miss.x - b * miss.y) / det;
+      y = (b * miss.x + a * miss.y) / det;
+    } else {
+      // At rank one, project onto the stronger row, leaving the free velocity unchanged.
+      if (scale > cutoff) {
+        const [u, v, rhs] = Math.abs(a) > Math.abs(d) ? [a, b, miss.x] : [-b, d, miss.y];
+        const factor = rhs / (u * u + v * v);
+
+        x = u * factor;
+        y = v * factor;
+      }
+      const residual = Math.hypot(a * x + b * y - miss.x, -b * x + d * y - miss.y);
+      const speed = Math.hypot(this.velocity.x, this.velocity.y, x, y);
+      const roundoff = 32 * Number.EPSILON * (Math.hypot(coast.x, coast.y) + scale * speed);
+
+      if (residual > roundoff + timeError * speed) {
+        throw new RangeError('Hill waypoint requires a singular or ill-conditioned in-plane transfer');
+      }
+    }
+    if (!ignoreCrosstrack) {
+      if (Math.abs(a) > cutoff) {
+        z = miss.z / a;
+      } else if (Math.abs(miss.z) > timeError * Math.abs(this.velocity.z) + 8 * Number.EPSILON * Math.abs(coast.z)) {
+        throw new RangeError('Hill waypoint requires a singular or ill-conditioned cross-track transfer');
+      }
     }
 
     return new Thrust(
       this.epoch,
-      result.x * 1000 as MetersPerSecond,
-      result.y * 1000 as MetersPerSecond,
-      result.z * 1000 as MetersPerSecond,
+      x * 1000 as MetersPerSecond,
+      y * 1000 as MetersPerSecond,
+      z * 1000 as MetersPerSecond,
     );
   }
 

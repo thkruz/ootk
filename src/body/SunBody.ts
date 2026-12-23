@@ -135,6 +135,11 @@ export class SunBody extends CelestialBody {
     return this.geoVectorToKm(Body.Sun, date);
   }
 
+  /** Simultaneous geocentric J2000 position in km for gravity, without light time or aberration. */
+  eciGeometric(date: Date = new Date()): Vector3D<Kilometers> {
+    return this.helioVectorToKm(Body.Earth, date).negate();
+  }
+
   /**
    * Gets the Sun's apparent position (corrected for light travel time and aberration).
    *
