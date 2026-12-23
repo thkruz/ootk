@@ -60,6 +60,54 @@ describe('Measured-profile radio branches', () => {
     }
   });
 
+  // Independent layer quadrature at the midpoint between the range minimum
+  // and the 400 m knot. Inserting a sample on a straight segment changes no ray.
+  it.each([
+    [0.02, 363.05974765583477],
+    [0.03, 363.0752658516434],
+    [0.04, 363.09078510623135],
+    [0.05, 363.1063054184095],
+    [0.075, 363.1451108277299],
+    [0.1, 363.18392285457156],
+    [0.125, 363.22274150401154],
+    [0.15, 363.2615667804537],
+    [0.2, 363.3392372346615],
+    [0.25, 363.41693425522044],
+    [0.3, 363.494657880715],
+    [0.4, 363.65018510083706],
+    [0.5, 363.8058192000392],
+    [0.75, 364.1953740727539],
+    [1, 364.5856037060672],
+  ])('resolves the hidden pair at a gradient jump of %d N/km', (jump, distance) => {
+    const { elevation: angle } = multipathOptions(false, distance);
+    const solve = (split: boolean) => solveRadioBranches(0.8, 5, angle, {
+      heightsKm: split ? [0, 0.399, 0.4, 0.5, 5] : [0, 0.4, 0.5, 5],
+      indices: [340, ...(split ? [324.04] : []), 324, 320 - 0.1 * jump, 140 - 4.6 * jump].map((v) => 1 + v * 1e-6),
+    });
+    const plain = solve(false);
+    const divided = solve(true);
+
+    expect(plain.complete && divided.complete).toBe(true);
+    expect(plain.paths).toHaveLength(3);
+    expect(divided.paths).toHaveLength(3);
+    plain.paths.forEach((path, i) => {
+      expect(path.tangentHeightKm).toBeCloseTo(divided.paths[i].tangentHeightKm!, 8);
+    });
+  });
+
+  it('matches three Cartesian shooting solutions near the 400 m knot', () => {
+    const { elevation: angle } = multipathOptions(false, 363.22274);
+    const { paths } = solveRadioBranches(0.8, 5, angle, {
+      heightsKm: [0, 0.4, 0.5, 5],
+      indices: [340, 324, 319.9875, 139.425].map((v) => 1 + v * 1e-6),
+    });
+
+    expect(paths).toHaveLength(3);
+    [0.400000555683, 0.399999901957, 0.399996857247].forEach((t, i) => {
+      expect(paths[i].tangentHeightKm).toBeCloseTo(t, 8);
+    });
+  });
+
   it('detects the stationary path at a fold without a sign change', () => {
     const profile = column(294);
     // Minimum swept arc at t=0.11512267 km from the independent forward solver.

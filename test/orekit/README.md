@@ -111,3 +111,10 @@ For the 423 km test geometry in `radioBranches.test.ts` and `radioPaths.test.ts`
 - `radioSensitivity.test.ts` uses 42-digit integration of the linear interpolation basis along each independently shot ray. Fermat stationarity at fixed endpoints gives the first derivative of optical length as the integral of the index change along the original path. A kilometre of path multiplied by one N-unit gives one millimetre of optical length. Differentiate both paths before taking the difference so shared atmospheric errors cancel correctly.
 
 The Orekit radio and mask controls remain applicable to the underlying reference geometry. These field and perturbation checks use independent calculations. They do not establish field accuracy for a measured link.
+
+## Atmospheric ensembles and ray spreading
+
+- `radioBranches.test.ts` checks the 363.22274 km three-path case and 15 near-knot profiles with and without a collinear sample. One-sided changes in the derivative of n(r)r guide additional samples near a profile knot. Independent radial quadrature and Cartesian shooting establish the reference path count.
+- `radioEnsemble.test.ts` checks 100 uniformly spaced perturbations of the 500 m knot. At 421.25 km the independent radial minimum crosses the requested range at about −0.024094 N-units relative to nominal. The count and phase assertions distinguish missing and unresolved paths from pairs.
+- `radioSpreading.test.ts` uses vacuum geometry, Cartesian launch-angle sweeps and checks near merging paths. The relative derivative tolerance and caustic guard are numerical diagnostics. The method omits finite-frequency focusing.
+- Orekit supplies the shared grazing and atmospheric controls. The branch, ensemble and spreading assertions use independent references. No wave solver is required at runtime.

@@ -184,3 +184,34 @@ if (solution.complete && solution.paths.length === 2) {
 `radioPhaseSensitivity(path, reference, frequencyHz, uncertainty?)` computes derivatives of path minus reference. Pass null for an absolute response. The returned arrays follow the measured height order. Units are mm and unwrapped radians per N-unit, where N = 10⁶(n − 1). The final knot also controls the exponential continuation. Supply independent one-sigma errors with `standardDeviationsN` or a set of independent perturbations with `modesN`. Each mode is a signed one-sigma change across the whole profile. For example, `modesN: [[0.1, 0.1, 0.1, 0.1]]` describes one common error at all four heights. The two sources combine in quadrature. Without uncertainty inputs the standard deviations are null.
 
 This is a local linear estimate at fixed endpoints. Near a visibility change or merging paths, retrace perturbed profiles and check the resulting path counts. A phase standard deviation alone does not predict received power.
+
+### Retracing atmospheric uncertainty
+
+Use `radioEnsemble(options, samples, frequencyHz)` with measured profiles when small changes can create or remove paths. Each sample supplies `deltaN` in the same height order as the original profile, with one signed change in N-units per knot. Optional nonnegative relative weights default to one. The function leaves the supplied profile and geometric endpoints unchanged.
+
+```ts
+const angle = 421.25 / 6370;
+const link = {
+  stationHeightKm: 0.8, targetHeightKm: 5,
+  elevation: Math.atan2(4.2 - 12750 * Math.sin(angle / 2) ** 2, 6375 * Math.sin(angle)) as Radians,
+  profile: { heightsKm: [0, 0.4, 0.5, 5], indices: [1.00034, 1.000324, 1.000294, 1.0001815] },
+};
+const samples = Array.from({ length: 100 }, (_, i) => ({ deltaN: [0, 0, (i - 49.5) / 500, 0] }));
+const stats = radioEnsemble(link, samples, 8.4e9);
+console.log(stats.pathCountFractions, stats.unresolvedFraction, stats.phase?.stdRad);
+```
+
+In this synthetic sweep, 62 samples have two paths and 38 have none. Fractions describe the specified weights. `availableFraction` counts complete solutions with at least one path. `pathCountFractions` and `unresolvedFraction` share the total weight as denominator. Unresolved results are excluded from path counts. Phase statistics use only complete two-path solutions and are null if none exist. The sign convention is higher launch minus lower launch with the negative propagation phase above. `coherence` is the magnitude of the mean unit phasor. No path identities are tracked across samples. This calculation omits terrain and antenna response.
+
+### Geometric spreading
+
+```ts
+for (const ray of traceRadioPaths(link).paths) {
+  const diagnostic = radioSpreading(ray);
+  console.log(diagnostic.status, diagnostic.fieldFactor);
+}
+```
+
+`radioSpreading` estimates how neighboring launch directions spread over a surface perpendicular to a ray. `jacobianKm2` is the signed area per unit solid angle. Its free-space sign is negative. `rangeSlopeKmPerRad` is the local derivative of surface range with respect to launch elevation. For regular paths the dimensionless field factor is the straight chord length divided by the square root of the absolute Jacobian.
+
+The function withholds the factor near a caustic, where neighboring rays converge, or when it cannot resolve the derivative. A slope reversal or absolute Jacobian at most 1% of the squared chord length triggers the caustic guard. The 1% threshold is a conservative numerical choice. It cannot establish validity at a particular frequency. `relativeError` measures numerical convergence only. The diagnostic does not set interference gains, phase, antenna response or polarization.

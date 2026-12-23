@@ -53,3 +53,5 @@ export {
   doubleKnifeEdge, grazingScreenLossDb, type DoubleKnifeEdgeOptions, type DoubleKnifeEdgeResult,
 } from './RadioMultiEdge';
 export { radioInterference, type RadioContribution, type RadioInterference } from './RadioInterference';
+export { radioEnsemble, type RadioEnsemble, type RadioPerturbation } from './RadioEnsemble';
+export { radioSpreading, type RadioSpreading } from './RadioSpreading';

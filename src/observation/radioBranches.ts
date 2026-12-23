@@ -163,6 +163,47 @@ export function solveRadioBranches(h: number, target: number, elevation: number,
     }
   }
 
+  // As a lower turn approaches a knot from below, the leading range
+  // change is proportional to (1/q'below - 1/q'above) sqrt(q(knot) - q(turn)),
+  // where q = nr. A secant with the opposite sign has already passed a fold.
+  function refineKnot(points: Point[], end: number): void {
+    const { heightsKm: z, indices: index } = profile;
+    const i = z.indexOf(end);
+
+    if (i < 1 || end >= h) {
+      return;
+    }
+    const left = end - z[i - 1];
+    const right = i + 1 < z.length ? z[i + 1] - end : Infinity;
+    const below = (index[i] - index[i - 1]) / left;
+    const above = right === Infinity ? -0.1361 * (index[i] - 1) : (index[i + 1] - index[i]) / right;
+    const radiusAtKnot = R + end;
+    const knot = points[points.length - 1];
+
+    // Ignore changes smaller than index rounding on collinear subdivisions.
+    if (Math.abs(above - below) <= 4 * Number.EPSILON * (1 / left + 1 / right) ||
+        index[i] + radiusAtKnot * Math.min(below, above) <= 0) {
+      return;
+    }
+    const direction = Math.sign(above - below);
+    let near = points[points.length - 2];
+
+    for (let j = 0; j < 12; j++) {
+      if ((near.arc - knot.arc) * direction > 0) {
+        return;
+      }
+      const x = end - (end - near.x) / 4;
+
+      if (x === end) {
+        break;
+      }
+      near = turning(x);
+      points.splice(points.length - 1, 0, near);
+    }
+    // Keep the candidate search, but avoid claiming a resolved count.
+    complete = false;
+  }
+
   function inspect(start: number, end: number): void {
     const points: Point[] = [];
     const count = 12;
@@ -179,6 +220,7 @@ export function solveRadioBranches(h: number, target: number, elevation: number,
 
     points.splice(1, 0, turning(start + edgeStep));
     points.splice(points.length - 1, 0, turning(end - edgeStep));
+    refineKnot(points, end);
     // Only bracket between extrema. Treating intermediate samples as
     // potential contacts can create spurious paths near a shallow fold.
     const refined = [points[0], points[points.length - 1]];

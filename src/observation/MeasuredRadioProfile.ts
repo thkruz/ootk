@@ -86,7 +86,21 @@ export function createMeasuredRadioProfile(samples: readonly RadioWeatherSample[
     indices.push(1 + 1e-8 * (77.6 * p + e * (375000 / t - 5.6)) / t);
   }
 
+  return snapshot(heightsKm, indices);
+}
+
+// Ensemble rays query every interval many times. Validate each immutable
+// realization once, without freezing or caching arrays owned by callers.
+export function perturbMeasuredProfile(source: MeasuredRadioProfile, deltaN: readonly number[]): MeasuredRadioProfile {
+  const indices = source.indices.map((n, i) => n + 1e-6 * deltaN[i]);
+
+  return snapshot([...source.heightsKm], indices);
+}
+
+function snapshot(heightsKm: number[], indices: number[]): MeasuredRadioProfile {
   const profile = Object.freeze({ heightsKm: Object.freeze(heightsKm), indices: Object.freeze(indices) });
+
+  validateMeasuredProfile(profile);
 
   soundings.add(profile);
 
