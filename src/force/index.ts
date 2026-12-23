@@ -1,4 +1,4 @@
-export { AtmosphericDrag } from './AtmosphericDrag';
+export { AtmosphericDrag, type ObservedSolarFlux } from './AtmosphericDrag';
 export { EarthGravity } from './EarthGravity';
 export { Force } from './Force';
 export { ForceModel } from './ForceModel';

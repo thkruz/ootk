@@ -15,14 +15,23 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { DEG2RAD } from '../utils/constants';
+import { DEG2RAD, MS_PER_DAY, secondsPerDay } from '../utils/constants';
 import { DataHandler } from '../data/DataHandler';
 import { ITRF } from '../coordinate/ITRF';
 import { J2000 } from '../coordinate/J2000';
 import { KilometersPerSecond, Radians } from '../types/types';
 import { Vector3D } from '../operations/Vector3D';
 import { Sun } from '../body/SunBody';
+import type { EpochUTC } from '../time/EpochUTC';
 import { Force } from './Force';
+
+/** Daily observed (unadjusted) F10.7 values in SFU, indexed by UTC calendar date. */
+export interface ObservedSolarFlux {
+  /** Each YYYY-MM-DD observation date must be unique. Omit missing or unavailable dates. */
+  readonly observations: readonly { readonly date: string; readonly f107: number }[];
+  /** Fixed flux used when the observation from two UTC days earlier is missing. Defaults to 150 SFU. */
+  readonly fallback?: number;
+}
 
 /**
  * Harris-Priester atmospheric drag force model.
@@ -57,8 +66,9 @@ export class AtmosphericDrag implements Force {
    * Montenbruck and Gill recommend 2 for low-inclination orbits and 6 for polar orbits.
    */
   cosine: number;
-  /** F10.7 solar radio flux index in solar flux units (SFU). */
+  /** Fixed F10.7 solar flux in SFU, also used when an observation is missing. */
   f107: number;
+  private readonly dailyFlux_?: Map<number, number>;
 
   /**
    * Creates an atmospheric drag force model.
@@ -66,14 +76,49 @@ export class AtmosphericDrag implements Force {
    * @param area Cross-sectional area in m^2.
    * @param dragCoeff Drag coefficient (typically 2.0-2.5).
    * @param cosine Harris-Priester cosine exponent n (typically 2-6), not an angle cosine.
-   * @param f107 F10.7 solar radio flux in SFU (default: 150, mean solar activity, standard HP).
+   * @param f107 Fixed F10.7 in SFU (default 150) or daily observations with a two-day UTC lag.
    */
-  constructor(mass: number, area: number, dragCoeff: number, cosine: number, f107 = 150) {
+  constructor(mass: number, area: number, dragCoeff: number, cosine: number, f107: number | ObservedSolarFlux = 150) {
     this.mass = mass;
     this.area = area;
     this.dragCoeff = dragCoeff;
     this.cosine = cosine;
-    this.f107 = f107;
+    if (typeof f107 === 'number') {
+      this.f107 = f107;
+
+      return;
+    }
+    this.f107 = f107.fallback ?? 150;
+    if (!Number.isFinite(this.f107) || this.f107 <= 0) {
+      throw new RangeError('Fallback F10.7 must be finite and positive.');
+    }
+    this.dailyFlux_ = new Map();
+    for (const { date, f107: value } of f107.observations) {
+      const ms = Date.parse(date);
+
+      if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== date) {
+        throw new RangeError(`Invalid F10.7 UTC date ${date}. Expected YYYY-MM-DD.`);
+      }
+      const day = ms / MS_PER_DAY;
+
+      if (this.dailyFlux_.has(day)) {
+        throw new RangeError(`Duplicate F10.7 observation for ${date}.`);
+      }
+      if (!Number.isFinite(value) || value <= 0) {
+        throw new RangeError(`F10.7 observation for ${date} must be finite and positive.`);
+      }
+      this.dailyFlux_.set(day, value);
+    }
+  }
+
+  /**
+   * Select the observation from two UTC days earlier, allowing a full day for publication.
+   * Missing days use the fixed fallback. Evaluations are independent of propagation order.
+   * @param epoch Epoch at which to evaluate the drag.
+   * @returns Observed or fallback F10.7 in SFU.
+   */
+  solarFluxAt(epoch: EpochUTC): number {
+    return this.dailyFlux_?.get(Math.floor(epoch.posix / secondsPerDay) - 2) ?? this.f107;
   }
 
   /*
@@ -214,7 +259,7 @@ export class AtmosphericDrag implements Force {
 
   acceleration(state: J2000): Vector3D {
     const itrfState = state.toITRF();
-    const density = AtmosphericDrag._getHPDensity(itrfState, this.cosine, this.f107);
+    const density = AtmosphericDrag._getHPDensity(itrfState, this.cosine, this.solarFluxAt(state.epoch));
 
     if (density === 0) {
       return Vector3D.origin;

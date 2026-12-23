@@ -19,7 +19,7 @@ import { Earth } from '../body/Earth';
 import { J2000 } from '../coordinate/J2000';
 import { Vector } from '../operations/Vector';
 import { Vector3D } from '../operations/Vector3D';
-import { AtmosphericDrag } from './AtmosphericDrag';
+import { AtmosphericDrag, type ObservedSolarFlux } from './AtmosphericDrag';
 import { EarthGravity } from './EarthGravity';
 import { Force } from './Force';
 import { Gravity } from './Gravity';
@@ -109,10 +109,10 @@ export class ForceModel {
    * @param coeff Drag coefficient (default 2.2).
    * @param cosine Harris-Priester cosine exponent n in cos^n(psi / 2), not an angle cosine
    * (default 4; Montenbruck and Gill suggest 2 for low inclination, 6 for polar orbits).
-   * @param f107 F10.7 solar radio flux in SFU (default 150, the mean-activity HP table).
+   * @param f107 Fixed F10.7 in SFU (default 150) or daily observations with a two-day UTC lag.
    * @returns This force model, for chaining.
    */
-  setAtmosphericDrag(mass: number, area: number, coeff = 2.2, cosine = 4, f107 = 150): this {
+  setAtmosphericDrag(mass: number, area: number, coeff = 2.2, cosine = 4, f107: number | ObservedSolarFlux = 150): this {
     this.atmosphericDrag_ = new AtmosphericDrag(mass, area, coeff, cosine, f107);
 
     return this;

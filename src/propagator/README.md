@@ -221,7 +221,7 @@ Each step computes both eighth- and ninth-order estimates. By default the propag
 const solver = new RungeKutta89Propagator(initialState, forceModel, undefined, { advancementOrder: 9 });
 ```
 
-Both modes use the distance between the two estimates for step control. The controller exponent stays at 1/9. Read `solver.advancementOrder` to check the selected solution. Ninth order can reduce energy drift on smooth orbits. With solar radiation pressure, both adaptive propagators retry a step longer than one second when the illumination fractions at its endpoints differ. This also applies when propagating backward. An eclipse entirely inside a step with equal illumination at its endpoints can still go undetected.
+Both modes use the distance between the two estimates for step control. The controller exponent stays at 1/9. Read `solver.advancementOrder` to check the selected solution. Ninth order can reduce energy drift on smooth orbits. With solar radiation pressure, both adaptive propagators retry steps longer than one second when illumination changes or either endpoint lies in partial shadow. For fully sunlit endpoints, they also check for a grazing eclipse at the estimated closest approach to the Sun–Earth axis. The check uses cubic Hermite interpolation and works in both time directions. This interior estimate can miss very narrow contacts.
 
 **Pros:**
 

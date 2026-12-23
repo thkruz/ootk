@@ -59,8 +59,45 @@ export abstract class RungeKuttaAdaptive extends Propagator {
   // a single trial skips the penumbra. The cap applies in both time directions.
   private static readonly eclipseStep_ = 1;
 
-  private static illumination_(state: J2000): number {
-    return Sun.lightingRatio(state.position, Sun.eciApparent(state.epoch.toDateTime()));
+  // A grazing eclipse can start and finish inside one trial with both endpoints sunlit.
+  // Bracket the minimum squared distance to the Sun-Earth axis using its endpoint
+  // slopes. This is only a probe location. Use the full shadow model for the decision.
+  private static shadowSlope_(state: J2000, sun: Vector3D<Kilometers>): number {
+    const { position, velocity } = state;
+
+    return position.dot(velocity) - position.dot(sun) * velocity.dot(sun) / sun.dot(sun);
+  }
+
+  private static crossesEclipse_(start: J2000, end: J2000, dt: Seconds): boolean {
+    const sun0 = Sun.eciApparent(start.epoch.toDateTime());
+    const sun1 = Sun.eciApparent(end.epoch.toDateTime());
+    const light = Sun.lightingRatio(start.position, sun0);
+
+    if (light !== Sun.lightingRatio(end.position, sun1)) {
+      return true;
+    }
+    if (light !== 1) {
+      return light !== 0;
+    }
+
+    const slope0 = dt * this.shadowSlope_(start, sun0);
+    const slope1 = dt * this.shadowSlope_(end, sun1);
+
+    if (slope0 >= 0 || slope1 <= 0) {
+      return false;
+    }
+
+    // Interpolate the trial with cubic Hermite position and velocity data. A chord
+    // cuts inside the orbit and would spuriously clip the shadow on near misses.
+    const u = slope0 / (slope0 - slope1);
+    const v = 1 - u;
+    const position = start.position.scale(v * v * (1 + 2 * u) as Kilometers)
+      .add(end.position.scale(u * u * (1 + 2 * v) as Kilometers))
+      .add(start.velocity.scale(dt * u * v * v as Kilometers))
+      .add(end.velocity.scale(-dt * u * u * v as Kilometers));
+    const sun = Sun.eciApparent(start.epoch.roll(dt * u as Seconds).toDateTime());
+
+    return Sun.lightingRatio(position, sun) < 1;
   }
 
   // / Integration step size _(seconds)_.
@@ -251,7 +288,7 @@ export abstract class RungeKuttaAdaptive extends Propagator {
 
       this._stepSize = result.newStep;
       if (this.forceModel_.hasSolarRadiationPressure && Math.abs(dt) > RungeKuttaAdaptive.eclipseStep_ &&
-        RungeKuttaAdaptive.illumination_(this._cacheState) !== RungeKuttaAdaptive.illumination_(result.state)) {
+        RungeKuttaAdaptive.crossesEclipse_(this._cacheState, result.state, dt)) {
         // Retry from the same state and elapsed time, preserving any stricter error-based limit.
         this._stepSize = Math.min(this._stepSize, RungeKuttaAdaptive.eclipseStep_);
         continue;
