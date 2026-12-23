@@ -48,3 +48,8 @@ export {
   fresnelRadiusKm, knifeEdgeLossDb, radioKnifeEdge, radioFresnelClearance,
   type RadioKnifeEdge, type RadioFresnelClearance,
 } from './RadioDiffraction';
+export { radioPhaseSensitivity, type RadioPhaseSensitivity, type RadioUncertainty } from './RadioSensitivity';
+export {
+  doubleKnifeEdge, grazingScreenLossDb, type DoubleKnifeEdgeOptions, type DoubleKnifeEdgeResult,
+} from './RadioMultiEdge';
+export { radioInterference, type RadioContribution, type RadioInterference } from './RadioInterference';

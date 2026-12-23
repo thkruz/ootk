@@ -101,3 +101,13 @@ For the 423 km test geometry in `radioBranches.test.ts` and `radioPaths.test.ts`
 `radioDiffraction.test.ts` checks the ITU-R P.526-16 first-zone radius and Eq. 30 single-edge field against independent Fresnel C and S values. Orekit provides the angular mask and exponential grazing controls described above. The finite measured branches, diffraction and real profiles use separate references.
 
 `radioData.test.ts` uses synthetic fixed-width NOAA IGRA v2 records. The external validation also used Key West soundings and a Copernicus GLO-30 transect. Those observations are not required for offline tests. Height conversion follows ITU-R P.835 Annex 1. The relative humidity conversion assumes saturation over water. Actual soundings test ingestion and internal consistency. They do not provide measured propagation delays or received power.
+
+## Narrow branches, multiple edges and field response
+
+`radioFixtures.ts` provides shared geometric endpoints, refractivity knots and carrier frequencies. The 439.14478 km case has two tangencies below 2 m. A second range minimum at 421.20927851323 km has zero, one estimated contact and two roots at −0.05, 0 and +0.05 mm respectively. Independent 45-digit quadrature and Cartesian shooting supplied the tangent checks. Numerical contact returns an uncertain count.
+
+- `radioMultiEdge.test.ts` compares the ITU-R P.526-16 §4.3 local knife-edge losses and correction (Eqs. 39–40) with a rotated paraxial wave integral for straight double edges. Equally spaced grazing screens have normalized field 1/(N+1).
+- `radioInterference.test.ts` uses direct complex field integration across a flat frequency band, including the independently verified 423 km rays. It checks the analytic band average, relative delay sign and destructive interference.
+- `radioSensitivity.test.ts` uses 42-digit integration of the linear interpolation basis along each independently shot ray. Fermat stationarity at fixed endpoints gives the first derivative of optical length as the integral of the index change along the original path. A kilometre of path multiplied by one N-unit gives one millimetre of optical length. Differentiate both paths before taking the difference so shared atmospheric errors cancel correctly.
+
+The Orekit radio and mask controls remain applicable to the underlying reference geometry. These field and perturbation checks use independent calculations. They do not establish field accuracy for a measured link.

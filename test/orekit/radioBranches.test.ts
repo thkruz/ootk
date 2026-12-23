@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { solveRadioBranches } from '../../src/observation/radioBranches';
 import { detectRadioDucts } from '../../src/observation/RadioDuct';
+import { multipathOptions, narrowOptions } from './radioFixtures';
 import { radialLeg } from '../../src/observation/radioRaySolver';
 
 const elevation = -0.02328192470833634;
@@ -27,6 +28,36 @@ describe('Measured-profile radio branches', () => {
     expect(result.paths[0].apparentElevation).toBeCloseTo(a1, 10);
     expect(result.paths[1].tangentHeightKm).toBeCloseTo(t2, 8);
     expect(result.paths[1].apparentElevation).toBeCloseTo(a2, 10);
+  });
+
+  // Independent 45-digit integration with square-root endpoint substitution
+  // and Cartesian RK4 shooting. Both roots precede the first coarse sample.
+  it('resolves two hidden low tangents next to the surface', () => {
+    const solve = (distanceKm: number) => {
+      const { stationHeightKm, targetHeightKm, elevation: angle, profile } = narrowOptions(distanceKm);
+
+      return solveRadioBranches(stationHeightKm, targetHeightKm, angle, profile);
+    };
+    const result = solve(439.14478);
+
+    expect(result.complete).toBe(true);
+    expect(result.paths).toHaveLength(2);
+    expect(result.paths[0].tangentHeightKm).toBeCloseTo(0.001595939, 8);
+    expect(result.paths[1].tangentHeightKm).toBeCloseTo(0.000267983, 8);
+    expect(solve(439.14462).paths).toHaveLength(0);
+    expect(solve(439.14495).paths).toHaveLength(1);
+  });
+
+  it.each([[-0.5, 0], [-0.05, 0], [0, 1], [0.05, 2], [0.5, 2]])('separates branch count from residual tolerance at %d mm from the fold', (offsetMm, count) => {
+    const options = multipathOptions(false, 421.20927851323 + offsetMm * 1e-6);
+    const result = solveRadioBranches(0.8, 5, options.elevation, options.profile);
+
+    expect(result.paths).toHaveLength(count);
+    expect(result.complete).toBe(offsetMm !== 0);
+    if (offsetMm === 0.05) {
+      expect(result.paths[0].tangentHeightKm).toBeCloseTo(0.115133625, 7);
+      expect(result.paths[1].tangentHeightKm).toBeCloseTo(0.115111702, 7);
+    }
   });
 
   it('detects the stationary path at a fold without a sign change', () => {

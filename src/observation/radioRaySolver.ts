@@ -47,7 +47,7 @@ interface RadioRay {
 
 // In a sounding either end of a layer can be a grazing point. Integrate
 // outwards from the smaller n*r, using a local square-root substitution.
-function measuredLeg(base: number, profile: MeasuredRadioProfile) {
+export function measuredLeg(base: number, profile: MeasuredRadioProfile) {
   const { heightsKm: z, indices } = profile;
   const r = R + base;
   const n = measuredIndex(base, profile);
@@ -65,14 +65,14 @@ function measuredLeg(base: number, profile: MeasuredRadioProfile) {
     return y * n + (r + y) * delta;
   }
 
-  function integral(distance: number, angle: number, optical: boolean): number {
+  function integral(distance: number, angle: number, optical: boolean, weights?: number[]): number {
     const k = r * n * Math.cos(angle);
     const gap = 2 * r * n * Math.sin(angle / 2) ** 2;
     const top = base + distance;
     let start = base;
     let sum = 0;
 
-    function piece(a: number, b: number, slope: number | null): number {
+    function piece(a: number, b: number, slope: number | null, upper = last): number {
       const left = gap + increment(a - base);
       const right = gap + increment(b - base);
       const dir = left <= right ? 1 : -1;
@@ -99,7 +99,23 @@ function measuredLeg(base: number, profile: MeasuredRadioProfile) {
           const d = d0 + index * y + (radius + y) * dn;
           const numerator = optical ? (index + dn) * (k + d) : k / (radius + y);
 
-          result += WEIGHTS[i] * width * (lower + offset) * numerator / Math.sqrt(d * (2 * k + d));
+          const factor = WEIGHTS[i] * width * (lower + offset);
+          const denominator = Math.sqrt(d * (2 * k + d));
+
+          result += factor * numerator / denominator;
+          if (weights) {
+            const ds = factor * (k + d) / denominator;
+            const height = low + y;
+
+            if (slope === null) {
+              weights[last] += ds * Math.exp(-0.1361 * (height - tail));
+            } else {
+              const fraction = (height - z[upper - 1]) / (z[upper] - z[upper - 1]);
+
+              weights[upper - 1] += ds * (1 - fraction);
+              weights[upper] += ds * fraction;
+            }
+          }
         }
       }
 
@@ -112,10 +128,10 @@ function measuredLeg(base: number, profile: MeasuredRadioProfile) {
       const peak = slope < 0 ? z[i] - (indices[i] + (R + z[i]) * slope) / (2 * slope) : Infinity;
 
       if (peak > start && peak < end) {
-        sum += piece(start, peak, slope);
+        sum += piece(start, peak, slope, i);
         start = peak;
       }
-      sum += piece(start, end, slope);
+      sum += piece(start, end, slope, i);
       start = end;
     }
     if (start < top) {
@@ -155,6 +171,7 @@ function measuredLeg(base: number, profile: MeasuredRadioProfile) {
   }
 
   return {
+    accumulateWeights: (distance: number, angle: number, weights: number[]) => integral(distance, angle, true, weights),
     arc: (distance: number, angle = 0) => integral(distance, angle, false),
     opticalLength: (distance: number, angle = 0) => integral(distance, angle, true),
     increment, invariant: r * n,

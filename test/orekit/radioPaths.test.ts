@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { checkRadioPathTerrain, checkRadioTerrain, radioKnifeEdge, traceRadioPaths, traceRadioRay } from '../../src/observation';
 import type { Radians } from '../../src/types/types';
+import { multipathOptions } from './radioFixtures';
 
-// Independent radial integration and Cartesian shooting between endpoints 423 km apart.
-const elevation = -0.02328192470833634 as Radians;
-const config = {
-  stationHeightKm: 0.8, targetHeightKm: 5, elevation,
-  profile: { heightsKm: [0, 0.4, 0.5, 5], indices: [1.00034, 1.000324, 1.000294, 1.0001815] },
-};
+const config = multipathOptions(false);
 
 describe('Finite multipath API', () => {
   it('returns separate optical lengths and terrain clearances for each launch', () => {
@@ -29,8 +25,7 @@ describe('Finite multipath API', () => {
   });
 
   it('does not classify the nonducting fold as Earth occultation', () => {
-    const profile = { ...config.profile, indices: [1.00034, 1.000324, 1.000309, 1.0001965] };
-    const { paths } = traceRadioPaths({ ...config, profile });
+    const { paths } = traceRadioPaths(multipathOptions(true));
 
     expect(paths).toHaveLength(2);
     expect(paths[0].opticalLengthKm).toBeCloseTo(423.269086091307, 7);

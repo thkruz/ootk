@@ -21,7 +21,10 @@ import { radialLeg } from './radioRaySolver';
 
 const R = 6370;
 const ZENITH = Math.PI / 2;
+// Range convergence and root identity are different tests. A loose residual
+// bound on an already bracketed root cannot decide which side of a fold we are on.
 const ARC_TOLERANCE = 2e-11;
+const CONTACT_TOLERANCE = 2e-13;
 
 interface Candidate {
   apparentElevation: number;
@@ -93,14 +96,16 @@ export function solveRadioBranches(h: number, target: number, elevation: number,
   }
 
   function bracket(fn: (x: number) => Point, a: Point, b: Point, accept: (x: number) => void): void {
-    if (Math.abs(a.arc - goal) <= ARC_TOLERANCE) {
+    const atStart = Math.abs(a.arc - goal) <= CONTACT_TOLERANCE;
+    const atEnd = Math.abs(b.arc - goal) <= CONTACT_TOLERANCE;
+
+    if (atStart) {
       accept(a.x);
     }
-    if (Math.abs(b.arc - goal) <= ARC_TOLERANCE) {
+    if (atEnd) {
       accept(b.x);
     }
-    if (Math.abs(a.arc - goal) <= ARC_TOLERANCE || Math.abs(b.arc - goal) <= ARC_TOLERANCE ||
-      !((a.arc - goal) * (b.arc - goal) < 0)) {
+    if (atStart || atEnd || !((a.arc - goal) * (b.arc - goal) < 0)) {
       return;
     }
     let lo = a;
@@ -168,15 +173,33 @@ export function solveRadioBranches(h: number, target: number, elevation: number,
 
       points.push(turning(x));
     }
-    const refined = [...points];
+    // A fold in the first or last cell can leave all sampled secants
+    // pointing the same way. Compare the one-sided slopes at both ends.
+    const edgeStep = (points[1].x - start) / 1024;
 
-    for (let i = 1; i < count; i++) {
+    points.splice(1, 0, turning(start + edgeStep));
+    points.splice(points.length - 1, 0, turning(end - edgeStep));
+    // Only bracket between extrema. Treating intermediate samples as
+    // potential contacts can create spurious paths near a shallow fold.
+    const refined = [points[0], points[points.length - 1]];
+
+    for (let i = 1; i < points.length - 1; i++) {
       const a = points[i - 1];
       const b = points[i];
       const c = points[i + 1];
 
-      if ((b.arc - a.arc) * (c.arc - b.arc) < 0) {
-        refined.push(extremum(turning, a.x, c.x, b.arc > a.arc));
+      if (!Number.isFinite(a.arc) || !Number.isFinite(c.arc)) {
+        // Keep the last usable bracket next to a singularity.
+        refined.push(b);
+      } else if ((b.arc - a.arc) * (c.arc - b.arc) < 0) {
+        const point = extremum(turning, a.x, c.x, b.arc > a.arc);
+
+        // A contact within numerical resolution may represent a pair of
+        // coalescing paths. Keep the estimate but do not certify the count.
+        if (Math.abs(point.arc - goal) <= CONTACT_TOLERANCE) {
+          complete = false;
+        }
+        refined.push(point);
       }
     }
     refined.sort((a, b) => a.x - b.x);

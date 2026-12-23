@@ -136,4 +136,51 @@ for (const ray of paths) {
 }
 ```
 
-Use the same geometry and profile object used to solve the ray. The clearance fraction is signed normal clearance divided by the first free-space Fresnel radius. The scan compares supplied interior points and can miss an intrusion between samples. `radioKnifeEdge` models a single isolated sharp edge with the ideal Fresnel integral. `fresnelRadiusKm` and `knifeEdgeLossDb` expose the underlying calculations. On curved rays the chord distances and local normal clearance give a screening approximation. Do not add losses for several crests or infer received power from a ray's optical length. Focusing, antenna patterns and coherent multipath interference require additional models.
+Use the same geometry and profile object used to solve the ray. The clearance fraction is signed normal clearance divided by the first free-space Fresnel radius. The scan compares supplied interior points and can miss an intrusion between samples. `radioKnifeEdge` models a single isolated sharp edge with the ideal Fresnel integral. `fresnelRadiusKm` and `knifeEdgeLossDb` expose the underlying calculations. On curved rays the chord distances and local normal clearance give a screening approximation. Do not add losses for several crests or infer received power from a ray's optical length. Supply focusing and antenna response as external gains when combining paths.
+
+### Near-coincident paths
+
+A small change in range can split a single tangent solution into two paths or remove it entirely. The measured solver checks for reversals near both ends of each tangent interval and separates contact detection from root convergence. At an unresolved stationary contact it returns a candidate with `complete: false`. Check this flag before interpreting the number of arrivals or predicting a fade. Finite sampling cannot exclude all narrower extrema.
+
+### Multiple sharp edges
+
+`doubleKnifeEdge` takes two isolated, parallel crests in straight, small-angle geometry. Specify all distances in km and heights above the original line of sight. The ITU-R P.526-16 §4.3 correction applies when both local losses exceed 15 dB and is best suited to similar losses. A result with `method: 'outside-range'` has null total loss. Two exactly grazing edges use the paraxial solution. For a chain of equally spaced grazing screens with equal terminal gaps, use `grazingScreenLossDb(count)`.
+
+```ts
+const edges = doubleKnifeEdge({
+  frequencyHz: 3e9, firstLegKm: 1, separationKm: 0.1, lastLegKm: 1,
+  firstHeightKm: 0.03, secondHeightKm: 0.03,
+});
+console.log(edges.method, edges.lossDb);
+```
+
+These formulas do not model arbitrary terrain, rounded ridges, or a chain of refracted or turning legs.
+
+### Interference and atmospheric uncertainty
+
+Use explicit complex field gains for the paths that reach the receiver. This synthetic example assumes unimpeded paths, unit amplitudes and zero extra phase. For terrain, first filter each path with `checkRadioPathTerrain`. Gains must account for the antenna, attenuation and phase contributions outside neutral propagation. The example uses the same profile for all paths.
+
+```ts
+const phi = 423 / 6370;
+const solution = traceRadioPaths({
+  stationHeightKm: 0.8, targetHeightKm: 5,
+  elevation: Math.atan2(4.2 - 2 * 6375 * Math.sin(phi / 2) ** 2, 6375 * Math.sin(phi)) as Radians,
+  profile: { heightsKm: [0, 0.4, 0.5, 5], indices: [1.00034, 1.000324, 1.000294, 1.0001815] },
+});
+if (solution.complete && solution.paths.length === 2) {
+  const terms = solution.paths.map(({ opticalLengthKm }) => ({ opticalLengthKm, real: 1, imaginary: 0 }));
+  const field = radioInterference(terms, 8.4e9, 500e6);
+  const [first, second] = solution.paths;
+  const uncertainty = radioPhaseSensitivity(second, first, 8.4e9, {
+    standardDeviationsN: [0, 0, 0.1, 0],
+  });
+
+  console.log(field.carrierPower, field.meanPower, uncertainty.phaseStdRad);
+}
+```
+
+`radioInterference` uses the first path as the delay reference and the convention exp(−i 2π f ΔL/c). Power is in units of squared input field. The final argument is rectangular bandwidth in Hz. Zero selects a monochromatic carrier. The calculation assumes flat spectrum, constant gains and nondispersive delays.
+
+`radioPhaseSensitivity(path, reference, frequencyHz, uncertainty?)` computes derivatives of path minus reference. Pass null for an absolute response. The returned arrays follow the measured height order. Units are mm and unwrapped radians per N-unit, where N = 10⁶(n − 1). The final knot also controls the exponential continuation. Supply independent one-sigma errors with `standardDeviationsN` or a set of independent perturbations with `modesN`. Each mode is a signed one-sigma change across the whole profile. For example, `modesN: [[0.1, 0.1, 0.1, 0.1]]` describes one common error at all four heights. The two sources combine in quadrature. Without uncertainty inputs the standard deviations are null.
+
+This is a local linear estimate at fixed endpoints. Near a visibility change or merging paths, retrace perturbed profiles and check the resulting path counts. A phase standard deviation alone does not predict received power.
