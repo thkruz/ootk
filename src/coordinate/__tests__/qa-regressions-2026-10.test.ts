@@ -72,7 +72,7 @@ describe('ITRF.toGeodetic (QA 2026-10 regressions)', () => {
     const geo = itrf.toGeodetic();
 
     expect(geo.lat).toBeCloseTo(-Math.PI / 2, 9);
-    expect(geo.alt).toBeCloseTo(643.25, 0);
+    expect(Math.abs(geo.alt - (7000 - 6356.752314245179))).toBeLessThan(1e-6);
   });
 });
 

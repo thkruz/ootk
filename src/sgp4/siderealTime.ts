@@ -22,8 +22,8 @@ function gmstFromSplit(posix: number, daySeconds: number): GreenwichMeanSidereal
   return ((seconds < 0 ? seconds + secondsPerDay : seconds) * (TAU / secondsPerDay)) as GreenwichMeanSiderealTime;
 }
 
-export function gmstFromUnixSeconds(posix: number): GreenwichMeanSiderealTime {
-  return gmstFromSplit(posix, posix % secondsPerDay);
+export function gmstFromUnixSeconds(posix: number, dut1Seconds = 0): GreenwichMeanSiderealTime {
+  return gmstFromSplit(posix + dut1Seconds, posix % secondsPerDay + dut1Seconds);
 }
 
 export function gmstFromUnixMilliseconds(ms: number): GreenwichMeanSiderealTime {

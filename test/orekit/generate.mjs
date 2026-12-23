@@ -27,11 +27,12 @@ const cases = JSON.parse(readFileSync(join(dir, '../../src/sgp4/__tests__/sgp4-p
 const pairs = [0, 2, 3, 6, 10, 16, 17, 20, 21, 24].map(i => [cases[i].l1, cases[i].l2]);
 pairs.push(['1 00005U 24001A   24100.50000000  .00000000  00000+0  00000+0 0  9992',
   '2 00005   0.0000   0.0000 0000000   0.0000   0.0000 01.00000000    08']);
+pairs.push([pairs[10][0], '2 00005   0.0000   0.0000 3674036   0.0007   0.0009 01.00000000    03']);
 const result = spawnSync('java', ['-cp', classpath.join(delimiter), join(dir, 'Generate.java')], {
   input: pairs.flat().join('\n') + '\n', encoding: 'utf8',
 });
 if (result.status !== 0) throw result.error || Error(result.stderr);
-const rows = { pairs, tle: [], kepler: [], station: [], time: [], elements: [], encounter: [], interpolation: [], inversion: [], maneuver: [], signal: [], radar: [], atmosphere: [] };
+const rows = { pairs, tle: [], kepler: [], station: [], time: [], elements: [], encounter: [], interpolation: [], inversion: [], maneuver: [], signal: [], radar: [], atmosphere: [], clocks: [], teme: [], fixed: [], site: [], ric: [] };
 for (const line of result.stdout.trim().split(/\r?\n/)) {
   const [kind, ...fields] = line.split('\t');
   rows[kind].push(fields.map(value => JSON.parse(value)));

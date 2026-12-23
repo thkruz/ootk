@@ -189,7 +189,35 @@ console.log(`Lat: ${geodetic.latDeg}°, Lon: ${geodetic.lonDeg}°, Alt: ${geodet
 
 ---
 
+#### Optional legacy Earth orientation
+
+Direct corrections select the legacy IAU 1976/1980 model. For the default IERS 2010 model use the eop option described below. Pass observed values for the UTC instant of the state. The example uses IERS 20 C04 at MJD 57754. Replace these values for any other epoch.
+
+```typescript
+import { type EarthOrientationOptions, type J2000 } from 'ootk';
+
+// Input state at 2017-01-01T00:00:00Z
+function convert(state: J2000) {
+  const eop: EarthOrientationOptions = {
+    dut1Seconds: 0.591287, // UT1 minus UTC
+    xpArcsec: 0.080549,    // Greenwich meridian
+    ypArcsec: 0.263128,    // 90 degrees west
+  };
+  const fixed = state.toITRF(eop);
+  const inertial = fixed.toJ2000(eop);
+  return { fixed, inertial };
+}
+```
+
+Each field is optional and defaults to zero. Supply the same values on the inverse conversion. States retain their original epoch and do not store the options. Callers supply or interpolate the observations. Take account of leap steps in UT1−UTC when interpolating.
+
+The same options work with `ITRF.rotateToJ2000(vector, epoch, eop)`, `Satellite.toITRF(date, eop)`, `Satellite.toGeodetic(date, eop)`, `EphemerisSatellite.toITRF(date, eop)`, `GroundObject.toJ2000(date, eop)` and `DynamicGroundObject.getJ2000(date, eop)`. They apply to that conversion only. The fast `ecef()` and `lla()` methods and OEM import behavior are unchanged.
+
+UT1 adjusts sidereal rotation. TT still drives precession and nutation. Polar motion rotates both position and velocity after the Earth-spin velocity correction. The model uses constant spin, zero TIO locator s′ and no pole rates, celestial pole offsets or length-of-day corrections.
+
 ### Geodetic
+
+`Geodetic.toITRF()`, `ITRF.toGeodetic()` and `lla2ecef()` use WGS84 (6378.137 km, inverse flattening 298.257223563). `ITRF.height` and `ITRF.alt` measure radial height. For ellipsoidal height along the surface normal use `ITRF.toGeodetic().alt`. Gravity and perturbations retain their model reference radius of 6378.1363 km.
 
 **Geodetic** coordinates represent positions on or near Earth's surface using latitude, longitude, and altitude.
 
@@ -197,7 +225,7 @@ console.log(`Lat: ${geodetic.latDeg}°, Lon: ${geodetic.lonDeg}°, Alt: ${geodet
 
 - **Latitude**: Angle from equatorial plane (-90° to +90°)
 - **Longitude**: Angle from prime meridian (-180° to +180°)
-- **Altitude**: Height above the WGS84 reference ellipsoid
+- **Altitude**: Height above the reference ellipsoid used for the conversion
 
 #### When to Use
 
@@ -216,7 +244,7 @@ import { Degrees, EpochUTC, Geodetic, Kilometers } from 'ootk';
 const groundStation = Geodetic.fromDegrees(
   41.754785 as Degrees, // latitude
   -70.539151 as Degrees, // longitude
-  0.060966 as Kilometers, // altitude above the WGS84 ellipsoid
+  0.060966 as Kilometers, // ellipsoidal height
 );
 
 // Convert to ITRF for calculations (an Earth-fixed state needs an epoch)

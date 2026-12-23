@@ -172,7 +172,7 @@ class Generate {
             state("interpolation", Integer.toString(dt), retro.shiftedBy(dt).getPVCoordinates());
         }
 
-        // Native TEME, relative SI seconds only. No terrestrial frame conversion or EOP files.
+        // No external EOP files. Use simple Earth rotation with zero EOP corrections.
         // Effective dates of integer UTC steps since 1972 (IERS Bulletin C).
         TimeScalesFactory.addUTCTAIOffsetsLoader(() -> {
             List<OffsetModel> steps = new ArrayList<>();
@@ -198,6 +198,29 @@ class Generate {
                     + Arrays.toString(atmosphere(e, w[0], w[1], w[2], w[3])));
             }
         }
+        PVCoordinates input = new PVCoordinates(new Vector3D(7000000, -1200000, 2300000),
+                                                new Vector3D(1250, 6800, -2100));
+        Frame j2000 = FramesFactory.getEME2000();
+        Frame fixed = FramesFactory.getITRF(IERSConventions.IERS_1996, true);
+        OneAxisEllipsoid globe = new OneAxisEllipsoid(6378137, 1 / 298.257223563, fixed);
+        Vector3D site = globe.transform(new GeodeticPoint(Math.toRadians(42), Math.toRadians(-72), 250));
+        for (String iso : new String[]{"1980-01-06T00:00:00", "2000-01-01T12:00:00",
+                "2015-06-30T23:59:59", "2015-07-01T00:00:00", "2016-12-31T23:59:59",
+                "2017-01-01T00:00:00", "2019-04-07T00:00:00", "2024-04-09T12:34:56.125"}) {
+            AbsoluteDate d = new AbsoluteDate(iso, TimeScalesFactory.getUTC());
+            String key = "\"" + iso + "Z\"";
+            double[] offsets = {d.timeScalesOffset(TimeScalesFactory.getTAI(), TimeScalesFactory.getUTC()),
+                    d.timeScalesOffset(TimeScalesFactory.getTT(), TimeScalesFactory.getUTC()),
+                    d.timeScalesOffset(TimeScalesFactory.getTDB(), TimeScalesFactory.getTT()),
+                    d.durationFrom(AbsoluteDate.GPS_EPOCH)};
+            System.out.println("clocks\t" + key + "\t" + Arrays.toString(offsets));
+            state("teme", key, j2000.getTransformTo(FramesFactory.getTEME(), d).transformPVCoordinates(input));
+            state("fixed", key, j2000.getTransformTo(fixed, d).transformPVCoordinates(input));
+            state("site", key, fixed.getTransformTo(j2000, d).transformPVCoordinates(new PVCoordinates(site, Vector3D.ZERO)));
+        }
+        PVCoordinates delta = new PVCoordinates(new Vector3D(3000, -5000, 1000), new Vector3D(-4, 2, 6));
+        var rotation = LOFType.QSW_INERTIAL.rotationFromInertial(epoch, input);
+        state("ric", "0", new PVCoordinates(rotation.applyTo(delta.getPosition()), rotation.applyTo(delta.getVelocity())));
         BufferedReader lines = new BufferedReader(new InputStreamReader(System.in));
         String first;
         int id = 0;

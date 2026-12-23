@@ -226,8 +226,8 @@ describe('fragmentDispersionStats', () => {
     expect(s?.semimajorAxisStdKm).toBeCloseTo(100 / Math.SQRT2, 9);
     expect(s?.eccentricityMean).toBeCloseTo(0.01, 12);
     expect(s?.eccentricityStd).toBeCloseTo(0.02 / Math.SQRT2, 12);
-    expect(s?.perigeeMinKm).toBeCloseTo(Math.min(7000 - re, 7100 * 0.98 - re), 9);
-    expect(s?.apogeeMaxKm).toBeCloseTo(7100 * 1.02 - re, 9);
+    expect(s?.perigeeMinKm).toBeCloseTo(Math.min(7000, 7100 * 0.98) - 6378.137, 9);
+    expect(s?.apogeeMaxKm).toBeCloseTo(7100 * 1.02 - 6378.137, 9);
     expect(s?.raanMeanDeg).toBeCloseTo(12, 9);
     expect(s?.raanSpreadDeg).toBeCloseTo(Math.sqrt(-2 * Math.log(Math.cos(2 * D))) / D, 8);
     const ra = raanDotDeg(7000, 0, 50 * D);

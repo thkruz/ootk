@@ -47,7 +47,8 @@ describe('observed solar flux for Harris-Priester drag', () => {
     const mean = new AtmosphericDrag(...params).acceleration(state);
 
     expect(observed).toEqual(fixed);
-    expect(observed.magnitude() / mean.magnitude()).toBeCloseTo(2.1348209559750638 / 3.808126678738938, 10);
+    // Solar multiplier at 410.0462345136193 km radial height above WGS84.
+    expect(observed.magnitude() / mean.magnitude()).toBeCloseTo(0.5605970974789672, 10);
   });
 
   it.each(['2023-02-29', '2024-04-31', '2024-03-01T12:00Z', 'invalid'])('rejects invalid date %s', (date) => {

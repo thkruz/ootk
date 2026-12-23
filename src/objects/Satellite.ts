@@ -727,7 +727,7 @@ export class Satellite extends SpaceObject {
    * from TEME to ECEF uses a simplified rotation based on GMST (Greenwich Mean Sidereal Time).
    *
    * For higher precision Earth-fixed coordinates that account for precession, nutation,
-   * and polar motion, use `toITRF()` instead.
+   * and polar motion, use `toITRF(date, eop)` with observed Earth orientation.
    *
    * @variation optimized
    * @param date - The date at which to calculate the ECEF position. Optional, defaults to the current date.
@@ -911,8 +911,8 @@ export class Satellite extends SpaceObject {
    * @param date The date for which to calculate the geodetic coordinates. Defaults to the current date.
    * @returns The geodetic coordinates of the satellite.
    */
-  toGeodetic(date: Date = new Date()): Geodetic {
-    return this.toJ2000(date).toITRF().toGeodetic();
+  toGeodetic(date: Date = new Date(), eop?: EarthOrientationOptions): Geodetic {
+    return this.toJ2000(date).toITRF(eop).toGeodetic();
   }
 
   /**

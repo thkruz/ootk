@@ -7,10 +7,17 @@ import { iers2010Xys } from './iers2010Series';
 
 /** Options for the EME2000 (J2000) to terrestrial rotation, in either direction. */
 export interface EarthOrientationOptions {
-  /** IERS 2010 with daily EOP by default. Legacy uses IAU 1976/1980 and UTC for UT1. */
+  /** IERS 2010 with daily EOP by default. Direct legacy corrections select IAU 1976/1980. */
   model?: 'iers2010' | 'legacy';
   /** Override the bundled observations. An explicit series must cover the requested epoch. */
   eop?: EarthOrientationData | EarthOrientation;
+  // Legacy corrections for a single epoch. Unspecified components are zero.
+  /** UT1 minus UTC in seconds. */
+  readonly dut1Seconds?: number;
+  /** Pole coordinate along the Greenwich meridian, in arcseconds. */
+  readonly xpArcsec?: number;
+  /** Pole coordinate along the 90° west meridian, in arcseconds. */
+  readonly ypArcsec?: number;
 }
 
 const zeroEop = { dut1: 0, xp: 0, yp: 0, dx: 0, dy: 0, lod: 0 };
@@ -119,6 +126,13 @@ class TerrestrialRotation {
 let last: { posix: number; rotation: TerrestrialRotation } | undefined;
 
 export function terrestrialRotation(epoch: EpochUTC, options?: EarthOrientationOptions): TerrestrialRotation | null {
+  if (options && (options.dut1Seconds !== undefined || options.xpArcsec !== undefined || options.ypArcsec !== undefined)) {
+    if (options.model === 'iers2010' || options.eop) {
+      throw new RangeError('Use legacy corrections or IERS 2010 Earth orientation data separately');
+    }
+
+    return null;
+  }
   if (options?.model === 'legacy') {
     return null;
   }

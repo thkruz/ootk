@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  ClassicalElements, Degrees, DormandPrince54Propagator, EpochUTC, ForceModel, Kilometers, Radians,
+  ClassicalElements, Degrees, DormandPrince54Propagator, EpochUTC, ForceModel, Geodetic, ITRF, Kilometers, KilometersPerSecond, Radians, Vector3D,
   RungeKutta4Propagator, RungeKutta89Propagator, Seconds, Sgp4, Sgp4OpsMode, TleLine1, TleLine2, ecef2rae, lla2ecef,
 } from '../../src/main';
 
@@ -22,7 +22,7 @@ const distance = (q: { x: number; y: number; z: number }, [x, y, z]: Vec) => Mat
 describe('Orekit 14.0 reference comparisons', () => {
   it('covers every reference family', () => {
     expect([data.pairs.length, data.tle.length, data.kepler.length, data.station.length, data.time.length])
-      .toEqual([11, 77, 25, 7, 5]);
+      .toEqual([12, 84, 25, 7, 5]);
   });
 
   for (const [[id, seconds], p, v] of data.tle) {
@@ -107,6 +107,13 @@ describe('Orekit 14.0 reference comparisons', () => {
       const target = { x: 6500 as Kilometers, y: -2200 as Kilometers, z: 3900 as Kilometers };
       const obs = ecef2rae(site, target);
 
+      const state = Geodetic.fromDegrees(lat, lon, alt).toITRF(epoch);
+      const expected = new ITRF(epoch, new Vector3D(...p) as Vector3D<Kilometers>, Vector3D.origin as Vector3D<KilometersPerSecond>);
+      const recovered = expected.toGeodetic();
+
+      expect(distance(state.position, p)).toBeLessThan(1e-6);
+      expect(Math.abs(recovered.alt - alt)).toBeLessThan(1e-6);
+      expect(distance(recovered.toITRF(epoch).position, p)).toBeLessThan(1e-6);
       expect(distance(lla2ecef(site), p)).toBeLessThan(1e-8);
       expect(Math.abs(obs.rng - range)).toBeLessThan(1e-8);
       expect(Math.abs(obs.az - az)).toBeLessThan(1e-8);

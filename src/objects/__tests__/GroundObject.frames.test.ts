@@ -14,7 +14,7 @@ describe('GroundObject inertial positions agree with its WGS84 ECEF position', (
     const ecef = galway.ecef();
 
     // Was ~30 km off (spherical Earth, and a GMST-only rotation labelled J2000)
-    expect(itrf.position.subtract({ x: ecef.x, y: ecef.y, z: ecef.z } as never).magnitude()).toBeLessThan(0.001);
+    expect(itrf.position.subtract({ x: ecef.x, y: ecef.y, z: ecef.z } as never).magnitude()).toBeLessThan(1e-6); // 1 mm in km
     // Was 0.28 km/s (zero inertial velocity means the site spins backwards in ITRF)
     expect(itrf.velocity.magnitude()).toBeLessThan(1e-6);
   });

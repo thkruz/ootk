@@ -245,13 +245,18 @@ export class EpochUTC extends Epoch {
     return new EpochGPS(weekFloor, seconds);
   }
 
-  /** IAU 1982 sidereal angle, using UTC as an approximation of UT1. */
-  gmstAngle(): number {
-    return gmstFromUnixSeconds(this.posix);
+  /** IAU 1982 sidereal angle, using the supplied UT1 minus UTC in seconds. */
+  gmstAngle(dut1Seconds = 0): number {
+    if (!Number.isFinite(dut1Seconds)) {
+      throw new ValidationError('UT1 minus UTC must be finite', 'dut1Seconds', dut1Seconds);
+    }
+
+    return gmstFromUnixSeconds(this.posix, dut1Seconds);
   }
 
-  gmstAngleDegrees(): number {
-    return this.gmstAngle() * RAD2DEG;
+  /** GMST in degrees, with the same UT1 minus UTC input as gmstAngle. */
+  gmstAngleDegrees(dut1Seconds = 0): number {
+    return this.gmstAngle(dut1Seconds) * RAD2DEG;
   }
 
   private static readonly dayOfYearLookup_: number[][] = [
