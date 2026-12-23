@@ -14,6 +14,8 @@ import org.orekit.time.*;
 import org.orekit.propagation.analytical.KeplerianPropagator;
 import org.orekit.signal.AdjustableEmitterSignalTimer;
 import org.orekit.signal.SignalReceptionCondition;
+import org.orekit.signal.SignalTravelTimeModel;
+import org.orekit.signal.TwoLeggedSignalTimer;
 import org.hipparchus.geometry.euclidean.threed.Rotation;
 import org.hipparchus.geometry.euclidean.threed.RotationConvention;
 import org.orekit.utils.*;
@@ -83,6 +85,32 @@ class Generate {
         return Constants.SPEED_OF_LIGHT * timer.computeDelay(reception);
     }
 
+    static double[] radar(PVCoordinatesProvider target, Vector3D site, AbsoluteDate reception, Frame frame) {
+        var timer = new TwoLeggedSignalTimer(new SignalTravelTimeModel());
+        double omega = 7.292115e-5;
+        PVCoordinatesProvider station = (date, axes) -> {
+            var spin = new Rotation(Vector3D.PLUS_K, date.durationFrom(reception) * omega, RotationConvention.VECTOR_OPERATOR);
+            var x = spin.applyTo(site);
+            return new TimeStampedPVCoordinates(date, x, Vector3D.PLUS_K.crossProduct(x).scalarMultiply(omega), Vector3D.ZERO);
+        };
+        java.util.function.DoubleFunction<double[]> legs = dt -> {
+            var date = reception.shiftedBy(dt);
+            var condition = new SignalReceptionCondition(date, station.getPosition(date, frame), frame);
+            return timer.computeDelays(condition, target, station);
+        };
+        java.util.function.DoubleUnaryOperator range = dt -> {
+            var times = legs.apply(dt);
+            return (times[0] + times[1]) * Constants.SPEED_OF_LIGHT / 2;
+        };
+        double h = .1;
+        double rate = (8 * (range.applyAsDouble(h) - range.applyAsDouble(-h))
+            - range.applyAsDouble(2*h) + range.applyAsDouble(-2*h)) / (12*h);
+        var times = legs.apply(0);
+        var model = new org.orekit.estimation.measurements.model.TwoLeggedRangeRateModel(timer);
+        double projected = model.value(frame, station.getPVCoordinates(reception, frame), reception, target, station);
+        return new double[]{times[0], times[1], rate, projected};
+    }
+
     static void signals() {
         var site = new Vector3D(6378137, 0, 0);
         double mu = 3.986004418e14;
@@ -97,6 +125,7 @@ class Generate {
                 double range = signalRange(timer, site, 0);
                 double rate = (8 * (signalRange(timer, site, h) - signalRange(timer, site, -h))
                     - signalRange(timer, site, 2*h) + signalRange(timer, site, -2*h)) / (12*h);
+                state("radar", Arrays.toString(radar(source, site, epoch, axes)), orbit.getPVCoordinates());
                 state("signal", "[" + range + "," + rate + "]", orbit.getPVCoordinates());
             }
         }

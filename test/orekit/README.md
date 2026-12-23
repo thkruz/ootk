@@ -69,3 +69,9 @@ Generate.maneuvers supplies J2000-relative Cartesian states from Orekit 14. The 
 ## One-way signals
 
 Generate.signals uses Orekit 14 AdjustableEmitterSignalTimer with a Keplerian emitter and a receiver rotating about the inertial z axis. Each signal row contains [one-way range in m, range rate in m/s], initial position in km and initial velocity in km/s. Range rate comes from a five-point centered difference of signal delay at 0.1 s spacing. The three orbital radii each have a retrograde circular case and a faster eccentric case. Run `node test/orekit/generate.mjs` to regenerate these rows. The TypeScript test uses independent RK8/9 trajectories and checks constant-velocity solutions separately.
+
+## Two-way radar
+
+Generate.radar uses Orekit 14 TwoLeggedSignalTimer to compute both delays for the same six orbits as the one-way tests. The station rotates about the inertial z axis. Each radar row holds [uplink seconds, downlink seconds, differenced range rate in m/s, sum of projected velocities in m/s], followed by the initial target position in km and velocity in km/s. Run `node test/orekit/generate.mjs` to refresh the fixture.
+
+The reference range is half the round-trip vacuum distance. The reference rate uses a five-point centered difference at 0.1 s spacing with both delays recomputed at each reception time. Orekit's TwoLeggedRangeRateModel returns the sum of two velocity projections. Halving this is a separate control. It omits the dependence of transmission and bounce times on the reception time. The radial tests verify the derivative and coherent Doppler ratio against constant-velocity solutions.

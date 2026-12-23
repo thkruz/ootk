@@ -16,10 +16,9 @@
  */
 
 import { J2000 } from '../coordinate/J2000';
-import { PropagationError, ValidationError } from '../errors';
 import type { EpochUTC } from '../time/EpochUTC';
 import type { Kilometers, KilometersPerSecond, Seconds } from '../types/types';
-import { cKmPerSec } from '../utils/constants';
+import { solveSignalLeg } from './signalLeg';
 import { RAE } from './RAE';
 import { RadecTopocentric } from './RadecTopocentric';
 
@@ -55,59 +54,11 @@ export interface OneWayObservation {
 export function oneWayObservation(
   receiver: J2000, emitterAt: (epoch: EpochUTC) => J2000 | null,
 ): OneWayObservation {
-  const reception = receiver.epoch;
-  let delay = 0;
-  let previous: J2000 | undefined;
+  const { emitter, apparentState, lightTime, range, rangeRate, dopplerFactor } = solveSignalLeg(receiver, emitterAt);
 
-  for (let i = 0; i < 12; i++) {
-    const emissionEpoch = reception.roll(-delay as Seconds);
-    const sample = emitterAt(emissionEpoch);
-
-    if (!sample || sample.epoch.posix !== emissionEpoch.posix) {
-      throw new PropagationError('One-way observation requires an emitter state at the requested epoch');
-    }
-
-    // EpochUTC stores absolute seconds. Recover the sub-ULP part of the delay
-    // locally instead of allowing timestamp rounding to set the range accuracy.
-    const residual = reception.difference(emissionEpoch) - delay;
-    const position = sample.position.add(sample.velocity.scale(residual as Kilometers));
-    const delta = position.subtract(receiver.position);
-    const range = delta.magnitude() as Kilometers;
-    const next = range / cKmPerSec;
-
-    if (!(range > 0 && Number.isFinite(range) && sample.velocity.magnitude() < cKmPerSec &&
-      receiver.velocity.magnitude() < cKmPerSec)) {
-      throw new ValidationError('One-way observation requires finite, separated states with subluminal velocities');
-    }
-    if (Math.abs(next - delay) <= 1e-14) {
-      // Use the last distinct trajectory samples to interpolate velocity over
-      // the same tiny time remainder. No additional trajectory query is needed.
-      let velocity = sample.velocity;
-
-      if (previous) {
-        const dt = emissionEpoch.difference(previous.epoch);
-
-        velocity = velocity.add(velocity.subtract(previous.velocity).scale(residual / dt as KilometersPerSecond));
-      }
-      // R = |x_e(t - R/c) - x_r(t)|. Differentiate with respect to t,
-      // including the change of emission time as reception advances.
-      const u = delta.normalize();
-      const rangeRate = u.dot(velocity.subtract(receiver.velocity)) / (1 + u.dot(velocity) / cKmPerSec);
-      const dopplerFactor = 1 - rangeRate / cKmPerSec;
-      const apparentState = new J2000(reception, position, velocity.scale(dopplerFactor as KilometersPerSecond));
-
-      return {
-        lightTime: next as Seconds, emissionEpoch, apparentState, range,
-        rangeRate: rangeRate as KilometersPerSecond, dopplerFactor,
-        rae: RAE.fromStateVector(apparentState, receiver, true),
-        radec: RadecTopocentric.fromStateVector(apparentState, receiver),
-      };
-    }
-    if (reception.roll(-next as Seconds).posix !== emissionEpoch.posix) {
-      previous = sample;
-    }
-    delay = next;
-  }
-
-  throw new PropagationError('One-way light time did not converge');
+  return {
+    lightTime, emissionEpoch: emitter.epoch, apparentState, range, rangeRate, dopplerFactor,
+    rae: RAE.fromStateVector(apparentState, receiver, true),
+    radec: RadecTopocentric.fromStateVector(apparentState, receiver),
+  };
 }

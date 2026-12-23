@@ -30,3 +30,4 @@ export { RadecTopocentric } from './RadecTopocentric';
 export { RAE } from './RAE';
 
 export { oneWayObservation, type OneWayObservation } from './OneWayObservation';
+export { twoWayRadarObservation, type TwoWayRadarObservation } from './TwoWayRadarObservation';
