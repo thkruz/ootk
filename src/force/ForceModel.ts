@@ -36,6 +36,16 @@ export class ForceModel {
   private atmosphericDrag_?: Force;
   private maneuverThrust_: Force | null = null;
 
+  /** Whether the acceleration includes atmospheric drag or an active maneuver. */
+  get hasDragOrThrust(): boolean {
+    return !!(this.atmosphericDrag_ || this.maneuverThrust_);
+  }
+
+  /** True when eclipse transitions affect the radiation pressure force. */
+  get hasSolarRadiationPressure(): boolean {
+    return !!this.solarRadiationPressure_;
+  }
+
   /** True while only central point-mass gravity contributes to the derivative. */
   get isPointMassOnly(): boolean {
     return this.centralGravity_ instanceof Gravity && !this.thirdBodyGravity_ &&

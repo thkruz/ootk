@@ -16,6 +16,7 @@
  */
 
 import { PropagationError, ValidationError } from '../errors';
+import { Sun } from '../body/SunBody';
 import { EpochUTC } from '../time/EpochUTC';
 import { ForceModel } from '../force/ForceModel';
 import { J2000 } from '../coordinate/J2000';
@@ -53,6 +54,14 @@ export abstract class RungeKuttaAdaptive extends Propagator {
   private _cacheState: J2000;
 
   private readonly _checkpoints: RkCheckpoint[] = [];
+
+  // Limit steps across changing illumination. The embedded pair can agree even when
+  // a single trial skips the penumbra. The cap applies in both time directions.
+  private static readonly eclipseStep_ = 1;
+
+  private static illumination_(state: J2000): number {
+    return Sun.lightingRatio(state.position, Sun.eciApparent(state.epoch.toDateTime()));
+  }
 
   // / Integration step size _(seconds)_.
   private _stepSize = 60.0;
@@ -241,6 +250,13 @@ export abstract class RungeKuttaAdaptive extends Propagator {
       const result = this.integrate_(this._cacheState, dt, start, elapsed, end);
 
       this._stepSize = result.newStep;
+      if (this.forceModel_.hasSolarRadiationPressure && Math.abs(dt) > RungeKuttaAdaptive.eclipseStep_ &&
+        RungeKuttaAdaptive.illumination_(this._cacheState) !== RungeKuttaAdaptive.illumination_(result.state)) {
+        // Retry from the same state and elapsed time, preserving any stricter error-based limit.
+        this._stepSize = Math.min(this._stepSize, RungeKuttaAdaptive.eclipseStep_);
+        continue;
+      }
+
       const tolerance = this.effectiveTolerance_(this._cacheState);
 
       if (result.error > tolerance) {

@@ -37,7 +37,13 @@ describe('RK8/9 advancement', () => {
     const pinned = new RungeKutta89Propagator(initial, model, undefined, { advancementOrder: 9 });
 
     expect(solver.advancementOrder).toBe(9);
+    model.setEarthGravity(2, 0);
+    expect(solver.advancementOrder).toBe(9);
     model.setThirdBodyGravity({ moon: true });
+    expect(solver.advancementOrder).toBe(9);
+    model.setSolarRadiationPressure(500, 10);
+    expect(solver.advancementOrder).toBe(9);
+    model.setAtmosphericDrag(500, 10, 2.2);
     expect(solver.advancementOrder).toBe(8);
     expect(pinned.advancementOrder).toBe(9);
     solver.setForceModel(new ForceModel().setGravity());

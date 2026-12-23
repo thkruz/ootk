@@ -156,3 +156,9 @@ These tests use fixed vectors and require no Java installation.
 - `gibbs.test.ts` checks short arcs against 70-digit Gibbs calculations on the supplied positions. Orekit IodGibbs works in metres, so unit conversion can change the last bits of the inputs.
 - `observability.test.ts` checks Batch and Levenberg–Marquardt fit diagnostics. Check `converged` and `observability.weaklyConstrained` separately. A small formal uncertainty cannot rule out a second solution.
 - `sampling.test.ts` compares a one-hour small-spread covariance with the Orekit Cartesian state transition matrix. Use the same gravitational parameter for both propagators.
+
+## Campaign F
+
+- `lambert.test.ts` checks both multi-revolution branches against Orekit and tests coalescence at a high-precision minimum flight time. Collinear positions alone cannot select a plane.
+- `forceDefaults.test.ts` checks J2 propagation with EGM96 C20 and IERS 2010, and solar pressure with an independently evaluated disk overlap using the same apparent Sun and scaled Earth geometry. The reference uses Orekit 14 Cartesian DP853.
+- `cdmFrames.test.ts` checks frame bias when reading conjunction data.

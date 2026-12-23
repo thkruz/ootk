@@ -27,14 +27,14 @@ export class RungeKutta89Propagator extends RungeKuttaAdaptive {
 
   /** Follow force model changes unless the caller explicitly selected an order. */
   get advancementOrder(): 8 | 9 {
-    return this.requestedOrder_ ?? (this.forceModel_.isPointMassOnly ? 9 : 8);
+    return this.requestedOrder_ ?? (this.forceModel_.hasDragOrThrust ? 8 : 9);
   }
 
   /**
    * @param initState Initial inertial state.
    * @param forceModel Force model, defaulting to point gravity.
    * @param tolerance Local error tolerance, defaulting to 1e-9.
-   * @param options Override the default order (9 for point gravity alone, 8 otherwise).
+   * @param options Override the default order (8 with drag or thrust, 9 otherwise).
    */
   constructor(initState: J2000, forceModel?: ForceModel, tolerance?: number, options: { advancementOrder?: 8 | 9 } = {}) {
     super(initState, forceModel, tolerance);
@@ -157,7 +157,7 @@ export class RungeKutta89Propagator extends RungeKuttaAdaptive {
 
   /**
    * Order of the local error estimate, used as the step-control exponent 1/order.
-   * The default solution (weights ch) is 8th order and the optional solution (weights c)
+   * The solution with weights ch is 8th order and the solution with weights c
    * is 9th order. The ch weights satisfy the quadrature conditions sum b_i c_i^(k-1) = 1/k
    * through k = 8 and the c weights through k = 9. The per-step (local) error estimate
    * |y8 - y9| is therefore O(h^9), the local error of the 8th-order solution (its global error is

@@ -59,6 +59,11 @@ const biasX = new Vector3D(0.9999999999999942, -7.078279744199198e-8, 8.05621714
 const biasY = new Vector3D(7.078279477857338e-8, 0.9999999999999969, 3.3060414542221364e-8);
 const biasZ = new Vector3D(-8.056217380986972e-8, -3.306040883980552e-8, 0.9999999999999962);
 
+/** Apply the constant IAU 2000 frame bias to a geocentric position or velocity. */
+export function gcrfToEme2000<T extends number>(vector: Vector3D<T>): Vector3D<T> {
+  return new Vector3D(biasX.dot(vector), biasY.dot(vector), biasZ.dot(vector));
+}
+
 /** IERS Conventions (2010), chapter 5. CIO-based rotation with daily EOP (no subdaily tides). */
 class TerrestrialRotation {
   private readonly x_: Vector3D;

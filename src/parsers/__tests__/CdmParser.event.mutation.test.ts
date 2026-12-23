@@ -331,7 +331,7 @@ describe('CdmParser.toConjunctionEvent: REF_FRAME', () => {
     block('OBJECT2', S2, f2 === null ? [] : [`REF_FRAME = ${f2}`]),
   );
 
-  it.each(['EME2000', 'eme2000', 'J2000', 'GCRF', 'gcrf', 'ICRF', ' icrf '])('uses %s states unrotated', (frame) => {
+  it.each(['EME2000', 'eme2000', 'J2000'])('uses %s states unrotated', (frame) => {
     const e = event(withFrame(frame, frame));
 
     expect([...e.primaryState.position.toArray()]).toEqual([7000, 0, 0]);
@@ -376,7 +376,7 @@ describe('CdmParser.toConjunctionEvent: REF_FRAME', () => {
     const parsed = CdmParser.parse(withFrame(null, null));
     const padded = { ...parsed, object1Metadata: { ...parsed.object1Metadata, REF_FRAME: '  gcrf  ' } };
 
-    expect([...CdmParser.toConjunctionEvent(padded).primaryState.position.toArray()]).toEqual([7000, 0, 0]);
+    expect(CdmParser.toConjunctionEvent(padded).primaryState.position).toEqual(event(withFrame('GCRF', null)).primaryState.position);
   });
 
   it('rejects an unsupported REF_FRAME naming the frame and the object', () => {

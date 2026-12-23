@@ -41,30 +41,109 @@ export class LambertIOD {
     return h.dot(transN) >= 0;
   }
 
-  private static timeOfFlight_(
-    x: number,
-    longway: number,
-    mrev: number,
-    minSma: number,
-    speri: number,
-    chord: number,
-  ): number {
-    const a = minSma / (1.0 - x * x);
-    let tof: number;
 
-    if (Math.abs(x) < 1) {
-      const beta = longway * 2.0 * Math.asin(Math.sqrt((speri - chord) / (2.0 * a)));
-      const alpha = 2.0 * Math.acos(x);
+  // Lancaster-Blanchard time in units of sqrt(s^3 / 2), where s is the semiperimeter.
+  private static timeOfFlight_(x: number, lambda: number, y: number, m: number, chordRatio: number): number {
+    const u = (1 - x) * (1 + x);
 
-      tof = a * Math.sqrt(a) * (alpha - Math.sin(alpha) - (beta - Math.sin(beta)) + 2.0 * Math.PI * mrev);
-    } else {
-      const alpha = 2.0 * Math.acosh(x);
-      const beta = longway * 2.0 * Math.asinh(Math.sqrt((speri - chord) / (-2.0 * a)));
+    // Battin's series avoids the difference of nearly equal angles on short arcs.
+    // Rationalize y - lambda*x using 1 - lambda² = chord/s. Here |z| <= 0.1.
+    if (m === 0 && lambda >= 0.8 && x >= 0) {
+      const eta = chordRatio / (y + lambda * x);
+      const z = (chordRatio / (1 + lambda) - x * eta) / 2;
+      let sum = 1;
+      let term = 1;
 
-      tof = -a * Math.sqrt(-a) * (Math.sinh(alpha) - alpha - (Math.sinh(beta) - beta));
+      // Gauss hypergeometric function 2F1(3, 1, 5/2, z).
+      for (let k = 0; k < 24; k++) {
+        term *= (k + 3) * z / (k + 2.5);
+        sum += term;
+        if (Math.abs(term) <= Number.EPSILON) {
+          break;
+        }
+      }
+
+      return eta * (2 * lambda + 2 / 3 * eta * eta * sum);
     }
 
-    return tof;
+    // Expand the zero-turn parabolic limit to avoid subtracting nearly equal angles.
+    if (m === 0 && x > 0 && Math.abs(u) < 1e-3) {
+      const series = (z: number): number => 2 / 3 + z * (1 / 5 + z * (3 / 28 + z * (5 / 72 + z * 35 / 704)));
+
+      return series(u) - lambda ** 3 * series(lambda * lambda * u);
+    }
+
+    const h = Math.sqrt(Math.abs(u));
+    const psi = u > 0
+      ? Math.acos(x) - Math.atan2(lambda * h, y) + m * Math.PI
+      : Math.asinh(h) - Math.asinh(lambda * h);
+
+    return (psi / h - x + lambda * y) / u;
+  }
+
+  private static findRoot_(
+    lambda: number, chordRatio: number, m: number, target: number, upperBranch: boolean,
+  ): number {
+    const y = (x: number): number => Math.hypot(Math.sqrt(chordRatio), lambda * x);
+    const time = (x: number): number => LambertIOD.timeOfFlight_(x, lambda, y(x), m, chordRatio);
+    let lo = -1;
+    let hi = 1;
+
+    if (m > 0) {
+      // Split at the minimum, where (1 - x^2) dT/dx vanishes. Both roots can be positive.
+      let a = 0;
+      let b = 1;
+
+      for (let i = 0; i < 52; i++) {
+        const x = (a + b) / 2;
+        const slope = 3 * x * time(x) - 2 + 2 * lambda ** 3 * x / y(x);
+
+        if (slope < 0) {
+          a = x;
+        } else {
+          b = x;
+        }
+      }
+
+      const minimum = (a + b) / 2;
+      const gap = time(minimum) - target;
+
+      if (Math.abs(gap) <= 8 * Number.EPSILON * target) {
+        return minimum;
+      }
+      if (gap > 0) {
+        return NaN;
+      }
+      if (upperBranch) {
+        lo = minimum;
+      } else {
+        hi = minimum;
+      }
+    } else {
+      // The zero-turn curve decreases through the parabolic point into hyperbolic transfers.
+      while (time(hi) > target && hi < Number.MAX_SAFE_INTEGER) {
+        hi *= 2;
+      }
+    }
+
+    for (let i = 0; i < 80; i++) {
+      const x = (lo + hi) / 2;
+      const residual = time(x) - target;
+
+      if (Math.abs(residual) <= 4 * Number.EPSILON * target) {
+        return x;
+      }
+      if (x === lo || x === hi) {
+        return Math.abs(residual) <= 1e-12 * target ? x : NaN;
+      }
+      if ((residual < 0) === upperBranch) {
+        lo = x;
+      } else {
+        hi = x;
+      }
+    }
+
+    return NaN;
   }
 
   /**
@@ -76,7 +155,7 @@ export class LambertIOD {
    * A transfer with |mRev| >= 1 complete revolutions has two solutions for the same time of
    * flight (the two branches of the Lancaster-Blanchard x variable). The sign of [mRev]
    * selects the branch: a positive value gives the branch this solver has always returned
-   * (x > 0 for a short-way sweep, x < 0 for a long-way sweep), a negative value gives the
+   * (larger x for a short-way sweep, smaller x for a long-way sweep), a negative value gives the
    * other branch. mRev = 0 has a single solution and the sign is irrelevant.
    * @param r1 Radius 1 (canonical)
    * @param r2 Radius 2 (canonical)
@@ -87,129 +166,33 @@ export class LambertIOD {
    * @returns True if successful, false otherwise.
    */
   static solve(r1: number, r2: number, dth: number, tau: number, mRev: number, v1: Float64Array): boolean {
-    const leftBranch = mRev >= 0 ? dth < Math.PI : dth >= Math.PI;
-    let longway = 1;
-
-    if (dth > Math.PI) {
-      longway = -1;
-    }
-
-    const m = Math.abs(mRev);
-    const rtof = Math.abs(tau);
-    const theta = dth;
-
-    const chord = Math.sqrt(r1 * r1 + r2 * r2 - 2.0 * r1 * r2 * Math.cos(theta));
-    const speri = 0.5 * (r1 + r2 + chord);
-
-    const minSma = 0.5 * speri;
-    const lambda = longway * Math.sqrt(1.0 - chord / speri);
-    const logt = Math.log(rtof);
-
-    let in1: number;
-    let in2: number;
-    let x1: number;
-    let x2: number;
-
-    if (m === 0) {
-      in1 = -0.6523333;
-      in2 = 0.6523333;
-      x1 = Math.log(1.0 + in1);
-      x2 = Math.log(1.0 + in2);
-    } else {
-      if (!leftBranch) {
-        in1 = -0.523334;
-        in2 = -0.223334;
-      } else {
-        in1 = 0.723334;
-        in2 = 0.523334;
-      }
-      x1 = Math.tan((in1 * Math.PI) / 2);
-      x2 = Math.tan((in2 * Math.PI) / 2);
-    }
-    const tof1 = LambertIOD.timeOfFlight_(in1, longway, m, minSma, speri, chord);
-    const tof2 = LambertIOD.timeOfFlight_(in2, longway, m, minSma, speri, chord);
-
-    let y1: number;
-    let y2: number;
-
-    if (m === 0) {
-      y1 = Math.log(tof1) - logt;
-      y2 = Math.log(tof2) - logt;
-    } else {
-      y1 = tof1 - rtof;
-      y2 = tof2 - rtof;
-    }
-    let err = 1e20;
-    let iterations = 0;
-    const tol = 1e-13;
-    const maxiter = 50;
-    let xnew = 0.0;
-
-    while (err > tol && iterations < maxiter) {
-      xnew = (x1 * y2 - y1 * x2) / (y2 - y1);
-      let xt: number;
-
-      if (m === 0) {
-        xt = Math.exp(xnew) - 1.0;
-      } else {
-        xt = (Math.atan(xnew) * 2.0) / Math.PI;
-      }
-
-      const tof = LambertIOD.timeOfFlight_(xt, longway, m, minSma, speri, chord);
-
-      let ynew: number;
-
-      if (m === 0) {
-        ynew = Math.log(tof) - logt;
-      } else {
-        ynew = tof - rtof;
-      }
-
-      x1 = x2;
-      x2 = xnew;
-      y1 = y2;
-      y2 = ynew;
-
-      err = Math.abs(x1 - xnew);
-      ++iterations;
-    }
-
-    if (err > tol) {
+    if (![r1, r2, dth, tau].every(Number.isFinite) || r1 <= 0 || r2 <= 0 || tau === 0 ||
+      dth <= 0 || dth >= 2 * Math.PI || !Number.isSafeInteger(mRev) || v1.length < 2) {
       return false;
     }
 
-    let x: number;
+    // The cosine law loses the entire chord for nearly coincident endpoints.
+    const product = Math.sqrt(r1 * r2);
+    const lateral = 2 * product * Math.sin(dth / 2);
+    const chord = Math.hypot(r1 - r2, lateral);
+    const s = (r1 + r2 + chord) / 2;
+    const lambda = product * Math.cos(dth / 2) / s;
+    const target = Math.abs(tau) * Math.sqrt(2 / s ** 3);
+    const upperBranch = mRev !== 0 && (mRev > 0) === (dth < Math.PI);
+    const x = LambertIOD.findRoot_(lambda, chord / s, Math.abs(mRev), target, upperBranch);
 
-    if (m === 0) {
-      x = Math.exp(xnew) - 1.0;
-    } else {
-      x = (Math.atan(xnew) * 2.0) / Math.PI;
+    // Reconstruct directly in radial and transverse components. Computing sigma from
+    // lateral/chord avoids loss of precision when the chord is almost radial.
+    const y = Math.hypot(Math.sqrt(chord / s), lambda * x);
+    const rho = (r1 - r2) / chord;
+    const sigma = lateral / chord;
+    const scale = Math.sqrt(s / 2) / r1;
+    const vr1 = scale * (lambda * y - x - rho * (lambda * y + x));
+    const vt1 = scale * sigma * (y + lambda * x);
+
+    if (!Number.isFinite(vr1) || !Number.isFinite(vt1)) {
+      return false;
     }
-
-    const sma = minSma / (1.0 - x * x);
-
-    let eta: number;
-
-    if (x < 1) {
-      const alfa = 2.0 * Math.acos(x);
-      const beta = longway * 2.0 * Math.asin(Math.sqrt((speri - chord) / (2.0 * sma)));
-      const psi = (alfa - beta) / 2.0;
-      const sinPsi = Math.sin(psi);
-      const etaSq = (2.0 * sma * sinPsi * sinPsi) / speri;
-
-      eta = Math.sqrt(etaSq);
-    } else {
-      const gamma = 2.0 * Math.acosh(x);
-      const delta = longway * 2.0 * Math.asinh(Math.sqrt((chord - speri) / (2.0 * sma)));
-      const psi = (gamma - delta) / 2.0;
-      const sinhPsi = Math.sinh(psi);
-      const etaSq = (-2.0 * sma * sinhPsi * sinhPsi) / speri;
-
-      eta = Math.sqrt(etaSq);
-    }
-
-    const vr1 = (1.0 / eta) * Math.sqrt(1.0 / minSma) * ((2.0 * lambda * minSma) / r1 - (lambda + x * eta));
-    const vt1 = (1.0 / eta) * Math.sqrt(1.0 / minSma) * Math.sqrt(r2 / r1) * Math.sin(dth / 2.0);
 
     v1[0] = vr1;
     v1[1] = vt1;
@@ -251,6 +234,13 @@ export class LambertIOD {
     const v = Math.sqrt(this.mu / r);
     const t = r / v;
 
+    const pn = p1.cross(p2);
+
+    // Collinear endpoints do not determine a transfer plane.
+    if (pn.magnitude() === 0) {
+      return null;
+    }
+
     let dth = p1.angle(p2);
 
     if (!shortWay) {
@@ -261,7 +251,6 @@ export class LambertIOD {
     const exitFlag = LambertIOD.solve(r1 / r, r2 / r, dth, tof / t, nRev, vDep);
 
     if (exitFlag) {
-      const pn = p1.cross(p2);
       const pt = pn.cross(p1);
       let rt = pt.magnitude();
 
@@ -270,7 +259,7 @@ export class LambertIOD {
       }
       const vel1 = p1.scale((v * vDep[0]) / r1).add(pt.scale((v * vDep[1]) / rt)) as Vector3D<KilometersPerSecond>;
 
-      return new J2000(t1, p1, vel1);
+      return Number.isFinite(vel1.magnitude()) ? new J2000(t1, p1, vel1) : null;
     }
 
     return null;

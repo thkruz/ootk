@@ -215,13 +215,13 @@ console.log(state.position.magnitude());
 
 **Type:** Numerical (Adaptive step)
 
-Each step computes both eighth- and ninth-order estimates. By default the propagator advances with the ninth-order state for point gravity alone and eighth order for perturbed motion. The choice follows changes to the force model. To pin either order at the default tolerance of `1e-9`, pass the fourth constructor argument.
+Each step computes both eighth- and ninth-order estimates. By default the propagator advances with the ninth-order state for gravity (including harmonics and third bodies) and solar radiation pressure. Drag or an active thrust model selects eighth order. The choice follows changes to the force model. To pin either order at the default tolerance of `1e-9`, pass the fourth constructor argument.
 
 ```typescript
 const solver = new RungeKutta89Propagator(initialState, forceModel, undefined, { advancementOrder: 9 });
 ```
 
-Both modes use the distance between the two estimates for step control. The controller exponent stays at 1/9. Read `solver.advancementOrder` to check the selected solution. Ninth order can reduce energy drift on smooth orbits. Errors near eclipse transitions also depend on how the steps sample partial illumination.
+Both modes use the distance between the two estimates for step control. The controller exponent stays at 1/9. Read `solver.advancementOrder` to check the selected solution. Ninth order can reduce energy drift on smooth orbits. With solar radiation pressure, both adaptive propagators retry a step longer than one second when the illumination fractions at its endpoints differ. This also applies when propagating backward. An eclipse entirely inside a step with equal illumination at its endpoints can still go undetected.
 
 **Pros:**
 
