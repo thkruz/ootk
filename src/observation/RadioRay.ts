@@ -19,6 +19,7 @@ import { ValidationError } from '../errors';
 import type { Radians } from '../types/types';
 import type { RAE } from './RAE';
 import { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
+import { detectRadioDucts } from './RadioDuct';
 import { solveRadioRay } from './radioRaySolver';
 
 export interface RadioRayOptions {
@@ -31,7 +32,7 @@ export interface RadioRayOptions {
   profile?: RadioProfile;
 }
 
-export type RadioRay = {
+type ResolvedRadioRay = {
   profile: RadioProfile;
   geometricElevation: Radians;
   /** Lowest geometric elevation reaching this target height without crossing Earth. */
@@ -49,7 +50,23 @@ export type RadioRay = {
   bending: Radians;
 } & ({ kind: 'upward'; tangentHeightKm: null } | { kind: 'turning'; tangentHeightKm: number })));
 
+/** An inverse solution through a duct may be ambiguous. */
+export type RadioRay = ResolvedRadioRay | {
+  kind: 'duct';
+  profile: RadioProfile;
+  geometricElevation: Radians;
+  visible: null;
+  minimumElevation: null;
+  apparentElevation: null;
+  bending: null;
+  tangentHeightKm: null;
+};
+
 /** Trace a neutral-atmosphere radio ray to a higher target. Visibility considers only the reference sphere. */
+export function traceRadioRay(options: RadioRayOptions & { profile?: string }): ResolvedRadioRay;
+// eslint-disable-next-line no-redeclare
+export function traceRadioRay(options: RadioRayOptions): RadioRay;
+// eslint-disable-next-line no-redeclare
 export function traceRadioRay(options: RadioRayOptions): RadioRay {
   const { stationHeightKm: h, targetHeightKm: target, elevation, profile = 'global' } = options;
 
@@ -64,6 +81,12 @@ export function traceRadioRay(options: RadioRayOptions): RadioRay {
   }
   // Check the profile even for rays that bypass the atmosphere calculation.
   radioRefractiveIndex(h, profile);
+  if (typeof profile === 'object' && detectRadioDucts(profile, target).length > 0) {
+    return {
+      kind: 'duct', profile, geometricElevation: elevation, visible: null,
+      minimumElevation: null, apparentElevation: null, bending: null, tangentHeightKm: null,
+    };
+  }
   const ray = solveRadioRay(h, target, elevation, profile);
   const common = { profile, geometricElevation: elevation, minimumElevation: ray.minimumElevation as Radians };
 

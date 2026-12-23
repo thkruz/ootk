@@ -18,8 +18,9 @@
 import { referenceAtmosphere } from '../comm/atmosphere/P835ReferenceAtmosphere';
 import { ValidationError } from '../errors';
 import type { Kilometers } from '../types/types';
+import { measuredIndex, type MeasuredRadioProfile } from './MeasuredRadioProfile';
 
-export type RadioProfile = 'global' | 'exponential' | 'low-latitude' | 'high-latitude-winter';
+export type RadioProfile = MeasuredRadioProfile | 'global' | 'exponential' | 'low-latitude' | 'high-latitude-winter';
 
 // ITU-R P.453-14, using total and water vapour pressures in hPa and temperature in K.
 function refractiveIndex(t: number, p: number, e: number): number {
@@ -82,6 +83,9 @@ function highLatitudeWinter(h: number): number {
 export function radioRefractiveIndex(heightKm: number, profile: RadioProfile = 'global'): number {
   if (!Number.isFinite(heightKm) || heightKm < 0) {
     throw new ValidationError('Expected a finite nonnegative radio profile height in km', 'heightKm', heightKm);
+  }
+  if (profile && typeof profile === 'object') {
+    return measuredIndex(heightKm, profile);
   }
   switch (profile) {
     case 'exponential':

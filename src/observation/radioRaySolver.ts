@@ -20,7 +20,7 @@ import { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
 // Spherical radio propagation model (ITU-R P.834). Distances in km, angles in radians.
 const R = 6370;
 const ZENITH = Math.PI / 2;
-const LAYERS: Record<RadioProfile, number[]> = {
+const LAYERS: Record<Extract<RadioProfile, string>, number[]> = {
   exponential: [4, 8, 32, 96, 256],
   global: [4, ...[11, 20, 32, 47, 51, 71].map((z) => 6356.766 * z / (6356.766 - z)), 86, 91, 100],
   'low-latitude': [4, 10, 15, 17, 47, 52, 72, 80, 100],
@@ -50,14 +50,30 @@ function radialLeg(base: number, profile: RadioProfile) {
   const n = radioRefractiveIndex(base, profile);
   // At a tangent the denominator vanishes. Interpolate n's change over the first
   // metre to avoid subtracting almost equal indices at sub-millimetre offsets.
+  const measured = typeof profile === 'object' ? profile : null;
+  const heights = measured?.heightsKm;
+  const last = heights ? heights[heights.length - 1] : 0;
+  const layers = typeof profile === 'string' ? LAYERS[profile]
+    : [...profile.heightsKm, last + 4, last + 8, last + 32, last + 96, last + 256];
+  const next = heights?.findIndex((z) => z > base) ?? -1;
   const step = 0.001;
   const dn = radioRefractiveIndex(base + step, profile) - n;
   const curvature = (radioRefractiveIndex(base + 2 * step, profile) - n - 2 * dn) / (2 * step ** 2);
-  const slope = dn / step - step * curvature;
+  let slope = dn / step - step * curvature;
+
+  if (measured && heights) {
+    slope = next < 0 ? -0.1361 * (n - 1)
+      : (measured.indices[next] - measured.indices[next - 1]) / (heights[next] - heights[next - 1]);
+  }
 
   function increment(y: number): number {
-    if (profile === 'exponential') {
+    if (profile === 'exponential' || (measured && next < 0)) {
       return y * n + (r + y) * (n - 1) * Math.expm1(-0.1361 * y);
+    }
+    if (heights) {
+      const delta = y <= heights[next] - base ? slope * y : radioRefractiveIndex(base + y, profile) - n;
+
+      return y * n + (r + y) * delta;
     }
     const delta = y < step ? y * (slope + y * curvature) : radioRefractiveIndex(base + y, profile) - n;
 
@@ -76,7 +92,7 @@ function radialLeg(base: number, profile: RadioProfile) {
     let sum = 0;
     let start = 0;
 
-    for (const layer of LAYERS[profile]) {
+    for (const layer of layers) {
       if (layer <= base) {
         continue;
       }
@@ -174,4 +190,33 @@ export function solveRadioRay(h: number, target: number, elevation: number, prof
   const apparentElevation = -2 * Math.asin(Math.sqrt(change / (2 * station.invariant)));
 
   return { kind: 'turning', minimumElevation, apparentElevation, tangentHeightKm };
+}
+
+/** Invert the same radial integrals used for pointing, on either side of a tangent. */
+export function radioRayPath(h: number, target: number, profile: RadioProfile,
+  apparentElevation: number, tangentHeightKm: number | null) {
+  const base = tangentHeightKm ?? h;
+  const leg = radialLeg(base, profile);
+  const angle = tangentHeightKm === null ? apparentElevation : 0;
+  const inward = leg.arc(h - base);
+  const outward = angle === ZENITH ? 0 : leg.arc(target - base, angle);
+  const distanceKm = R * (inward + outward);
+
+  function heightAt(distance: number): number {
+    if (distance <= 0) {
+      return h;
+    }
+    if (distance >= distanceKm) {
+      return target;
+    }
+    const phi = distance / R - inward;
+    const arc = Math.abs(phi);
+    const rise = (phi < 0 ? h : target) - base;
+
+    // Invert in sqrt(height) to keep the root well conditioned at tangency.
+    return base + invert((x) => leg.arc(x * x, angle) - arc, 0, Math.sqrt(rise),
+      -arc, (phi < 0 ? inward : outward) - arc) ** 2;
+  }
+
+  return { distanceKm, heightAt };
 }

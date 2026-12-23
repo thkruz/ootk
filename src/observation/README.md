@@ -59,3 +59,29 @@ The default `global` profile uses the ITU-R P.835 reference atmosphere. Choose `
 Heights refer to the 6370 km P.834 sphere. Use ground stations from 0 through 8 km and targets strictly higher than the station. This keeps turning points below the first seasonal temperature boundary at 8.5 km. `minimumElevation` is the geometric grazing limit at the specified target height. A ray can start upward even at negative geometric elevation. A turning ray starts downward and reaches its lowest height before ascending. Surface tangency counts as visible. Blocked rays return null pointing, bending and tangent height.
 
 Radio visibility is separate from geometric access, antenna masks and timing. The tracer leaves RAE, access intervals, light time, range, Doppler and existing observation visibility checks unchanged. Do not feed a bent elevation into the straight-path delay models.
+
+## Terrain, soundings and ducts
+
+Geometric access and horizon masks remain independent. Use `checkRadioTerrain` for a single radio path with a sampled terrain section along its ground track. Supply surface arc distances from the station in km, beginning at zero and strictly increasing to at least the target's ground projection. Supply heights relative to the same 6370 km sphere used for the radio calculation. Convert elevation data to that common reference before tracing.
+
+```ts
+const profile = createMeasuredRadioProfile([
+  { heightKm: 0, pressurePa: 101325, temperatureK: 288.15, waterVaporPressurePa: 1000 },
+  { heightKm: 1, pressurePa: 89875, temperatureK: 281.65, waterVaporPressurePa: 610 },
+  { heightKm: 5, pressurePa: 54020, temperatureK: 255.65, waterVaporPressurePa: 70 },
+]);
+const options = { stationHeightKm: 1, targetHeightKm: 500, elevation: 0 as Radians, profile };
+const result = checkRadioTerrain(options, [
+  { distanceKm: 0, heightKm: 0.98 },
+  { distanceKm: 20, heightKm: 1.25 },
+  { distanceKm: 21, heightKm: 0 },
+  { distanceKm: 3000, heightKm: 0 },
+]);
+console.log(result.kind, result.minimumClearanceKm, result.firstObstructionKm);
+```
+
+The example uses synthetic data. The tracer checks the interior of each linear terrain segment, including the descending leg of a turning ray. It treats grazing within 0.01 mm as clear. `kind` distinguishes `clear`, `terrain`, `earth` and `duct`. The original spherical result is in `ray`. There is no terrain download, Fresnel-zone calculation or diffraction model.
+
+Pass at least two vertical measurements in increasing order from 0 km, including the column below an elevated station for turning and grazing paths. Weather values are total pressure and partial water vapor pressure in Pa and temperature in K. The profile uses piecewise linear refractive index and continues the last measured refractivity above the sounding with an assumed exponential decay of 0.1361 per km. The same column applies along the whole path. A single surface weather observation cannot determine the vertical gradient.
+
+`detectRadioDucts(profile, targetHeightKm)` returns layers where n(r)r decreases. For a measured profile with any such layer between zero and target height, the inverse tracer conservatively returns `kind: 'duct'` and `visible: null`, even if a particular launch could escape. Use `analyzeRadioLaunch(profile, stationHeightKm, targetHeightKm, apparentElevation)` for a specific upward launch in radians. Its critical elevation and first upper turning height describe radial reachability only. Neither function selects among multiple paths or predicts received power.

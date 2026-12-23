@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { radioRefractiveIndex, type RadioProfile } from '../../src/observation/RadioProfile';
 
 describe('Radio refractivity profiles', () => {
-  const profiles: RadioProfile[] = ['global', 'exponential', 'low-latitude', 'high-latitude-winter'];
+  const profiles: Extract<RadioProfile, string>[] = ['global', 'exponential', 'low-latitude', 'high-latitude-winter'];
   // Independent NumPy evaluation of ITU-R P.453 with P.835 and the P.834 exponential model.
   // N-units at geometric heights in km, including the humidity and temperature boundaries.
   const samples: [number, number[]][] = [

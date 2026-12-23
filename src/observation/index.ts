@@ -39,3 +39,6 @@ export type { SignalOptions } from './signalLeg';
 
 export { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
 export { traceRadioRay, traceRadioRayFromRae, type RadioRayOptions, type RadioRay } from './RadioRay';
+export { createMeasuredRadioProfile, type MeasuredRadioProfile, type RadioWeatherSample } from './MeasuredRadioProfile';
+export { analyzeRadioLaunch, detectRadioDucts, type RadioDuct, type RadioLaunch } from './RadioDuct';
+export { checkRadioTerrain, type TerrainSample, type RadioTerrainResult } from './RadioTerrain';
