@@ -19,6 +19,27 @@ class Generate {
         System.out.println(kind + "\t" + input + "\t" + Arrays.toString(p.toArray()) + "\t" + Arrays.toString(v.toArray()));
     }
 
+    // UTC milliseconds, inclination, node, eccentricity, perigee, anomaly, rev/day.
+    // Keep numeric elements at full precision until after generating the input PV.
+    static void inversion() {
+        for (double[] a : new double[][] {
+            {1712664000000L, 52.312386, 170.38501218648372, 3.2e-6, 205.56425124941927, 259.1554951906254, 14.823675420737096},
+            {1712664000614L, 112.68878875067102, 248.98022096936208, 0.1771845163570487, 315.84487876363846, 220.4696608265375, 9.704675502719958},
+            {1712664000219L, 28.701385564153608, 167.6017772977516, 0.5764555057438009, 47.03741290681258, 21.882858926732247, 4.308406401772643},
+            {1754973540898L, 69.42120000073805, 75.23361507795032, 0.012820851362916766, 15.266561403579036, 174.74558100936733, 10.547838322068156},
+            {1754973540640L, 167.72211483458085, 48.8013836563138, 0.016615370251522956, 211.75115228134686, 160.88697652623355, 12.288457973985475}
+        }) {
+            long ms = (long) a[0];
+            var d = new AbsoluteDate(new Date(ms), TimeScalesFactory.getUTC());
+            var tle = new TLE(1, 'U', 1958, 1, "A", 0, 1, d, a[6]*2*Math.PI/86400, 0, 0, a[3],
+                Math.toRadians(a[1]), Math.toRadians(a[4]), Math.toRadians(a[2]), Math.toRadians(a[5]), 1, 0);
+            var prop = TLEPropagator.selectExtrapolator(tle);
+            for (int seconds : new int[]{0, 2400, 3600, 21600, 43200, 64800, 75600, 86400}) {
+                state("inversion", "[" + ms + "," + seconds + "]", prop.getPVCoordinates(d.shiftedBy(seconds)));
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         // Two bodies at closest approach in SI. Relative position is perpendicular
         // to relative velocity. Generate the search inputs by propagating backwards.
@@ -52,6 +73,7 @@ class Generate {
             System.out.println("time\t\"" + iso + "\"\t" + d.durationFrom(AbsoluteDate.GPS_EPOCH)
                 + "\t" + d.timeScalesOffset(TimeScalesFactory.getTT(), TimeScalesFactory.getUTC()));
         }
+        inversion();
         BufferedReader lines = new BufferedReader(new InputStreamReader(System.in));
         String first;
         int id = 0;

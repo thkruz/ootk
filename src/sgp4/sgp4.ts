@@ -489,7 +489,7 @@ export class Sgp4 {
   }
 
   static createSatrecFromOmm(
-    omm: OmmParsedDataFormat,
+    omm: OmmParsedDataFormat | Sgp4MeanElements,
     whichconst = Sgp4GravConstants.wgs72,
     opsmode = Sgp4OpsMode.IMPROVED,
   ): SatelliteRecord {
@@ -4061,3 +4061,9 @@ export class Sgp4 {
      */
   }
 }
+
+// Numeric initialization needs only the dynamical fields of a parsed OMM.
+type Sgp4MeanElements = Pick<OmmParsedDataFormat,
+  'NORAD_CAT_ID' | 'MEAN_MOTION_DOT' | 'MEAN_MOTION_DDOT' | 'BSTAR' |
+  'INCLINATION' | 'RA_OF_ASC_NODE' | 'ECCENTRICITY' | 'ARG_OF_PERICENTER' | 'MEAN_ANOMALY' | 'MEAN_MOTION'
+> & { epoch: Pick<OmmParsedDataFormat['epoch'], 'year' | 'doy'> };

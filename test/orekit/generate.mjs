@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, delimiter } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { fileURLToPath, URL } from 'node:url';
 
 const dir = fileURLToPath(new URL('.', import.meta.url));
 const jars = JSON.parse(readFileSync(join(dir, 'sha256.json'), 'utf8'));
@@ -14,7 +15,7 @@ for (const [name, hash] of Object.entries(jars)) {
   const jar = join(cache, name + '.jar');
   const path = name === 'orekit' ? 'orekit/orekit/14.0/orekit-14.0' : 'hipparchus/' + name + '/5.0/' + name + '-5.0';
   if (!existsSync(jar)) {
-    const response = await fetch('https://repo.maven.apache.org/maven2/org/' + path + '.jar');
+    const response = await globalThis.fetch('https://repo.maven.apache.org/maven2/org/' + path + '.jar');
     if (!response.ok) throw Error('Maven Central returned ' + response.status);
     writeFileSync(jar, new Uint8Array(await response.arrayBuffer()));
   }
@@ -30,7 +31,7 @@ const result = spawnSync('java', ['-cp', classpath.join(delimiter), join(dir, 'G
   input: pairs.flat().join('\n') + '\n', encoding: 'utf8',
 });
 if (result.status !== 0) throw result.error || Error(result.stderr);
-const rows = { pairs, tle: [], kepler: [], station: [], time: [], elements: [], encounter: [], interpolation: [] };
+const rows = { pairs, tle: [], kepler: [], station: [], time: [], elements: [], encounter: [], interpolation: [], inversion: [] };
 for (const line of result.stdout.trim().split(/\r?\n/)) {
   const [kind, ...fields] = line.split('\t');
   rows[kind].push(fields.map(value => JSON.parse(value)));

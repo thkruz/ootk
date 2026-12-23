@@ -538,3 +538,13 @@ When validating IOD results:
 - Vallado, D.A., *Fundamentals of Astrodynamics and Applications*, 4th ed., 2013
 - Gooding, R.H., "A New Procedure for Orbit Determination Based on Three Lines of Sight", Technical Report 93004, 1993
 - Curtis, H.D., *Orbital Mechanics for Engineering Students*, 3rd ed., 2014
+
+## Fitting a TLE to a TEME state
+
+`rv2tle(epoch, position, velocity)` takes a UTC Date, position in km and velocity in km/s. By default it first saves the best position fit, then fits a continuous SGP4 reference at the input time relative to the serialized epoch. The iteration limit applies separately to each fit.
+
+The fitter estimates how one printed digit in each of the six mean elements changes the residuals. It ranks nearby combinations by squared position error, squared velocity error scaled by the inverse mean angular rate, and average squared position error at 1, 6, 12, 18 and 24 hours. It checks up to eight serialized candidates with SGP4. Each of those seven errors must stay at or below the original value. The winner must also match or improve RMS and peak position error in each six-hour block sampled every five minutes.
+
+The reference assumes zero drag. An individual prediction between scoring times can get worse. The search limits rounding error relative to a fitted trajectory and cannot establish real-world forecast accuracy from a single state.
+
+Use `{ quantizationAware: false }` for the faster position-only algorithm. The original fit is also retained when the WASM backend is active, the continuous fit fails to converge, or the forecast cannot be verified. The result reports the iteration of the winning fit and the position error of the actual serialized TLE at the input time.

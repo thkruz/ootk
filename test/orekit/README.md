@@ -55,3 +55,9 @@ Build the package, then run `node test/orekit/generate.mjs --estimation` to rege
 `GenerateEstimation.java` uses the Orekit Keplerian Cartesian state transition matrix to propagate correlated uncertainties and project a two-object sum into primary RIC axes. Position, velocity and both cross blocks are checked separately. The linear reference applies to small initial errors.
 
 The synthetic GEO fits use 21 observations spaced 1,436 s apart beginning 2024-04-09 12:00 UTC. Only the inertial basis of the equatorial station is shared with OOTK. Orekit supplies the trajectory and Hipparchus solves the weighted optical, radar and mixed fits with independent finite differences. The fixture uses SI units and radians. The filtered reference excludes both components of the known contaminated observation. These geometric measurements omit signal delay, visibility filtering and atmospheric effects. They do not test Earth orientation independently.
+
+## State-to-TLE quantization
+
+Run `node test/orekit/generate.mjs` to regenerate the inversion rows in `vectors.json`. Generate.inversion builds numeric zero-drag TLEs directly in Orekit 14 and propagates them in TEME before any line formatting. Each row contains [Unix milliseconds, elapsed seconds], position in km and velocity in km/s. Only the initial state is passed to the fitter.
+
+`rv2tle.test.ts` compares the default and position-only fits at the epoch and five forecast horizons. Three orbits exercise large day-ahead drift from rounding. Two others retain the previous fit because a candidate that passed those five horizons increased errors between them. The extra samples at 40 minutes and 21 hours capture those excursions.
