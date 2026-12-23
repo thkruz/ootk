@@ -36,6 +36,12 @@ export class ForceModel {
   private atmosphericDrag_?: Force;
   private maneuverThrust_: Force | null = null;
 
+  /** True while only central point-mass gravity contributes to the derivative. */
+  get isPointMassOnly(): boolean {
+    return this.centralGravity_ instanceof Gravity && !this.thirdBodyGravity_ &&
+      !this.solarRadiationPressure_ && !this.atmosphericDrag_ && !this.maneuverThrust_;
+  }
+
   /**
    * Use point-mass central gravity.
    * @param mu Gravitational parameter in km^3/s^2 (default Earth.mu).

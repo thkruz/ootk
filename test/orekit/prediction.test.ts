@@ -22,7 +22,7 @@ describe('Orekit 14 operational predictions', () => {
       }));
       const options = { startTime, endTime: epoch.roll(120 as Seconds), tcaSearchMode: mode };
       const assessment = new ConjunctionAssessment(bodies[0], bodies[1]);
-      const event = assessment.assess({ ...options, refineTca: true });
+      const event = assessment.assess(options);
       const [[a], [b]] = data.encounter;
       const expectedMeters = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -33,12 +33,27 @@ describe('Orekit 14 operational predictions', () => {
     });
   }
 
-  it('bounds Lagrange errors at both boundaries and between samples on a padded retrograde arc', () => {
+  it('bounds Lagrange errors at both boundaries and between samples on a retrograde arc by default', () => {
     const prop = new KeplerPropagator(new ClassicalElements({
       epoch, semimajorAxis: 26560 as Kilometers, eccentricity: 0.65, inclination: 2.1 as Radians,
       argPerigee: 0.7 as Radians, rightAscension: 1.2 as Radians, trueAnomaly: -0.3 as Radians,
     }));
-    const curve = prop.ephemeris(epoch, epoch.roll(720 as Seconds), 60 as Seconds, { paddingSamples: 5 }).toLagrange();
+    const stop = epoch.roll(720 as Seconds);
+    const samples = prop.ephemeris(epoch, stop);
+    const curve = samples.toLagrange();
+
+    expect(samples.ephemeris).toHaveLength(13);
+    expect(curve.window()).toEqual(samples.window());
+    expect(curve.interpolate(epoch.roll(-1 as Seconds))).toBeNull();
+    expect(curve.interpolate(stop.roll(1 as Seconds))).toBeNull();
+    expect(prop.state.epoch.posix).toBe(stop.posix);
+    const unpadded = prop.ephemeris(epoch, stop, undefined, { paddingSamples: 0 }).toLagrange();
+    const [, p] = data.interpolation[1];
+    const reference = new Vector3D(...p) as Vector3D<Kilometers>;
+    const firstMidpoint = epoch.roll(30 as Seconds);
+
+    expect(curve.interpolate(firstMidpoint)!.position.distance(reference))
+      .toBeLessThan(unpadded.interpolate(firstMidpoint)!.position.distance(reference));
 
     expect(data.interpolation).toHaveLength(25);
     for (const [dt, p, v] of data.interpolation) {

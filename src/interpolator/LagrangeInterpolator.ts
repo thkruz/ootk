@@ -28,6 +28,7 @@ export class LagrangeInterpolator extends StateInterpolator {
   private readonly y_: Float64Array;
   private readonly z_: Float64Array;
   private readonly order: number;
+  private outputWindow_?: EpochWindow;
 
   constructor(t: Float64Array, x: Float64Array, y: Float64Array, z: Float64Array, order = 10) {
     super();
@@ -45,9 +46,10 @@ export class LagrangeInterpolator extends StateInterpolator {
    * the fit is one-sided and especially sensitive to sample spacing.
    * @param ephemeris - The array of J2000 ephemeris data.
    * @param order - The order of the LagrangeInterpolator. Default is 10.
+   * @param outputWindow Limit interpolation to this interval when boundary samples are included.
    * @returns A new LagrangeInterpolator instance.
    */
-  static fromEphemeris(ephemeris: J2000[], order = 10): LagrangeInterpolator {
+  static fromEphemeris(ephemeris: J2000[], order = 10, outputWindow?: EpochWindow): LagrangeInterpolator {
     const k = ephemeris.length;
     const t = new Float64Array(k);
     const x = new Float64Array(k);
@@ -63,7 +65,16 @@ export class LagrangeInterpolator extends StateInterpolator {
       z[i] = state.position.z;
     }
 
-    return new LagrangeInterpolator(t, x, y, z, order);
+    const result = new LagrangeInterpolator(t, x, y, z, order);
+
+    if (outputWindow) {
+      const start = Math.max(t[0], outputWindow.start.posix) as Seconds;
+      const end = Math.min(t[k - 1], outputWindow.end.posix) as Seconds;
+
+      result.outputWindow_ = new EpochWindow(new EpochUTC(start), new EpochUTC(end));
+    }
+
+    return result;
   }
 
   get sizeBytes(): number {
@@ -194,6 +205,10 @@ export class LagrangeInterpolator extends StateInterpolator {
   }
 
   window(): EpochWindow {
+    if (this.outputWindow_) {
+      return new EpochWindow(this.outputWindow_.start, this.outputWindow_.end);
+    }
+
     return new EpochWindow(new EpochUTC(this.t_[0] as Seconds), new EpochUTC(this.t_[this.t_.length - 1] as Seconds));
   }
 }

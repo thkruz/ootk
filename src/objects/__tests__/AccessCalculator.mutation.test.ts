@@ -25,7 +25,7 @@ describe('AccessCalculator synthetic geometry', () => {
 
   const constant = (rng: number, el: number): Fn => () => ({ rng, az: 90, el });
 
-  describe('optional peak refinement', () => {
+  describe('default peak refinement', () => {
     const peak = T0 + 15_247;
     const target = makeTarget((t) => ({ rng: 500 + (t - peak) / 1000, az: 90, el: Math.max(-20, 40 - ((t - peak) / 1000) ** 2) }));
     const start = new Date(T0);
@@ -34,8 +34,8 @@ describe('AccessCalculator synthetic geometry', () => {
     it('recovers a grazing pass between samples and bisects both edges', () => {
       const minElevation = 39.75 as Degrees;
 
-      expect(AccessCalculator.calculateAccess(site, target, start, end, { minElevation })).toHaveLength(0);
-      const windows = AccessCalculator.calculateAccess(site, target, start, end, { minElevation, refinePeaks: true });
+      expect(AccessCalculator.calculateAccess(site, target, start, end, { minElevation, refinePeaks: false })).toHaveLength(0);
+      const windows = AccessCalculator.calculateAccess(site, target, start, end, { minElevation });
 
       expect(windows).toHaveLength(1);
       expect(Math.abs(+windows[0].start - (peak - 500))).toBeLessThanOrEqual(1);
@@ -84,9 +84,9 @@ describe('AccessCalculator synthetic geometry', () => {
       expect(w[0].target).toBe(target);
     });
 
-    it('honours a custom coarse step', () => {
+    it('honours a custom coarse step with refinement disabled', () => {
       // Step 7000: samples at multiples of 7000; peak sample is 63000 (el 5-0.27) vs 56000 (5-0.43)
-      const w = AccessCalculator.calculateAccess(site, target, new Date(T0), new Date(T0 + 200000), {}, 7000);
+      const w = AccessCalculator.calculateAccess(site, target, new Date(T0), new Date(T0 + 200000), { refinePeaks: false }, 7000);
 
       expect(w).toHaveLength(1);
       expect(w[0].start.getTime()).toBe(T0 + 10001);

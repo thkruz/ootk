@@ -48,6 +48,24 @@ export class KeplerPropagator extends Propagator {
     return this.cacheState_;
   }
 
+  /** Supply boundary samples for Lagrange conversion without advancing the caller's state. */
+  override ephemeris(
+    start: EpochUTC, stop: EpochUTC, interval = 60 as Seconds, options: { paddingSamples?: number } = {},
+  ): VerletBlendInterpolator {
+    const result = super.ephemeris(start, stop, interval, options);
+    const steps = result.ephemeris.length - 1;
+
+    // A shortened final interval can place two polynomial nodes arbitrarily close together.
+    if (options.paddingSamples !== undefined || steps < 1 || !Number.isFinite(interval) ||
+      Math.abs(stop.difference(start) - steps * interval) > 1e-6) {
+      return result;
+    }
+
+    const elements = new ClassicalElements(this.elements_);
+
+    return new VerletBlendInterpolator(result.ephemeris, (epoch) => elements.propagate(epoch).toJ2000());
+  }
+
   reset(): void {
     this.elements_ = this.initElements_;
     this.cacheState_ = J2000.fromClassicalElements(this.elements_);

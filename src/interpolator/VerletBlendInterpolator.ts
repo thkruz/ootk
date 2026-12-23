@@ -36,7 +36,7 @@ import { StateInterpolator } from './StateInterpolator';
  * ephemerides.
  */
 export class VerletBlendInterpolator extends StateInterpolator {
-  constructor(public ephemeris: J2000[]) {
+  constructor(public ephemeris: J2000[], private readonly boundarySample_?: (epoch: EpochUTC) => J2000) {
     super();
   }
 
@@ -137,6 +137,17 @@ export class VerletBlendInterpolator extends StateInterpolator {
   }
 
   toLagrange(order = 10): LagrangeInterpolator {
+    const sample = this.boundarySample_;
+
+    if (sample && order === 10 && this.ephemeris.length >= 2) {
+      const { start, end } = this.window();
+      const interval = end.difference(start) / (this.ephemeris.length - 1);
+      const before = Array.from({ length: 5 }, (_, i) => sample(start.roll((i - 5) * interval as Seconds)));
+      const after = Array.from({ length: 5 }, (_, i) => sample(end.roll((i + 1) * interval as Seconds)));
+
+      return LagrangeInterpolator.fromEphemeris([...before, ...this.ephemeris, ...after], order, this.window());
+    }
+
     return LagrangeInterpolator.fromEphemeris(this.ephemeris, order);
   }
 }

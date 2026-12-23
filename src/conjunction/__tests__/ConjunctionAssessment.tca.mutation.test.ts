@@ -93,7 +93,9 @@ const run = (
     startTime: t0,
     endTime: t0.roll(span as Seconds),
     searchStepSize: step as Seconds,
-    refineTca: extra.refineTca,
+    // Isolate the search algorithm for exact propagation counts. The default
+    // refinement tests pass the option through, including undefined.
+    refineTca: 'refineTca' in extra ? extra.refineTca : false,
     ...(mode ? { tcaSearchMode: mode } : {}),
     ...(extra.tolerance ? { tcaTolerance: extra.tolerance as Seconds } : {}),
     ...(extra.coarseStepCap ? { coarseStepCap: extra.coarseStepCap as Seconds } : {}),
@@ -125,15 +127,15 @@ const bruteMin = (g: (t: number) => number, span: number): { t: number; r: numbe
   return best;
 };
 
-describe('optional TCA refinement', () => {
+describe('default TCA refinement', () => {
   for (const mode of [undefined, 'coarse-to-fine'] as const) {
-    it(`refines a fast crossing after ${mode ?? 'branch-and-bound'} without changing the default`, () => {
+    it(`refines a fast crossing after ${mode ?? 'branch-and-bound'} by default`, () => {
       const center = 12.345678;
       const search = (refineTca?: boolean) => run((t) => 4 * (t - center), () => 4, 30, 10, mode, { refineTca });
-      const coarse = search();
-      const refined = search(true);
+      const coarse = search(false);
+      const refined = search();
 
-      expect(search(false).times).toEqual(coarse.times);
+      expect(search(true).times).toEqual(refined.times);
       expect(refined.tca).toBe(t0.posix + center - t0.posix);
       expect(refined.miss).toBeLessThan(5e-7);
       expect(refined.miss).toBeLessThan(coarse.miss);

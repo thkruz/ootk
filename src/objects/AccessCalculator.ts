@@ -81,8 +81,9 @@ export class AccessCalculator {
    * The interval is sampled every `stepMs` (the coarse step). Whenever two consecutive samples
    * differ in accessibility, the rise or set instant between them is located by bisection to
    * {@link EDGE_RESOLUTION_MS} (1 ms), so window edges are not late by up to a step. A pass
-   * shorter than `stepMs` can be missed. Set `constraints.refinePeaks` to also search for
-   * an elevation peak between samples. This assumes one smooth maximum per bracket.
+   * shorter than `stepMs` can be detected by the default search for
+   * an elevation peak between samples. Set `refinePeaks: false` to disable this search.
+   * Refinement assumes one smooth maximum per bracket.
    * Reduce `stepMs` for multiple peaks or short changes in range, lighting or horizon.
    *
    * Window `start` is the first accessible millisecond (or `start` itself when the target is
@@ -156,13 +157,14 @@ export class AccessCalculator {
       timeMs,
       rae: AccessCalculator.getRae_(target, observer, new Date(timeMs)),
     });
+    const refinePeaks = constraints.refinePeaks !== false;
     let left: AccessSample | undefined;
     let current = sample(startTime);
 
     while (true) {
       const nextTime = Math.min(current.timeMs + stepMs, endTime);
-      const right = constraints.refinePeaks && current.timeMs < endTime ? sample(nextTime) : undefined;
-      const peak = constraints.refinePeaks ? AccessCalculator.refinePeak_(left, current, right, sample) : null;
+      const right = refinePeaks && current.timeMs < endTime ? sample(nextTime) : undefined;
+      const peak = refinePeaks ? AccessCalculator.refinePeak_(left, current, right, sample) : null;
 
       // Insert the peak in time order so ordinary constraints and edge bisection
       // also handle a pass with both coarse endpoints below the elevation mask.

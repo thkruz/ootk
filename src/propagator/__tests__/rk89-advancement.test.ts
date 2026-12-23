@@ -11,24 +11,37 @@ const initial = new J2000(
 );
 
 describe('RK8/9 advancement', () => {
-  it('retains eighth-order advancement and the original controller by default', () => {
-    const legacy = new RungeKutta89Propagator(initial);
+  it('uses ninth order for point gravity with the original controller', () => {
+    const automatic = new RungeKutta89Propagator(initial);
     const eighth = new RungeKutta89Propagator(initial, undefined, 1e-9, { advancementOrder: 8 });
     const ninth = new RungeKutta89Propagator(initial, undefined, undefined, { advancementOrder: 9 });
 
-    expect(legacy.advancementOrder).toBe(8);
+    expect(automatic.advancementOrder).toBe(9);
     expect(ninth.advancementOrder).toBe(9);
     expect(ninth.order).toBe(9);
-    expect(legacy.order).toBe(ninth.order);
-    expect(ninth.ch).toEqual(legacy.ch);
-    expect(ninth.c).toEqual(legacy.c);
+    expect(automatic.order).toBe(ninth.order);
+    expect(ninth.ch).toEqual(automatic.ch);
+    expect(ninth.c).toEqual(automatic.c);
     for (const t of [4321.125, -3600, 86400]) {
       const target = epoch.roll(t as Seconds);
-      const expected = legacy.propagate(target);
+      const expected = automatic.propagate(target);
 
-      expect(eighth.propagate(target)).toEqual(expected);
-      expect(ninth.propagate(target).position).not.toEqual(expected.position);
+      expect(ninth.propagate(target)).toEqual(expected);
+      expect(eighth.propagate(target).position).not.toEqual(expected.position);
     }
+  });
+
+  it('follows the current forces unless an order is pinned', () => {
+    const model = new ForceModel().setGravity();
+    const solver = new RungeKutta89Propagator(initial, model);
+    const pinned = new RungeKutta89Propagator(initial, model, undefined, { advancementOrder: 9 });
+
+    expect(solver.advancementOrder).toBe(9);
+    model.setThirdBodyGravity({ moon: true });
+    expect(solver.advancementOrder).toBe(8);
+    expect(pinned.advancementOrder).toBe(9);
+    solver.setForceModel(new ForceModel().setGravity());
+    expect(solver.advancementOrder).toBe(9);
   });
 
   it('uses the same stages and a different accepted state for a single step', () => {
@@ -55,7 +68,7 @@ describe('RK8/9 advancement', () => {
 
       return Math.abs((energy(end) - energy(initial)) / energy(initial));
     };
-    const legacy = new RungeKutta89Propagator(initial);
+    const legacy = new RungeKutta89Propagator(initial, undefined, undefined, { advancementOrder: 8 });
     const ninth = new RungeKutta89Propagator(initial, undefined, undefined, { advancementOrder: 9 });
     const relativeDrift = drift(ninth);
 

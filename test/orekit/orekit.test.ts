@@ -33,7 +33,9 @@ describe('Orekit 14.0 reference comparisons', () => {
       const rec = Sgp4.createSatrec(l1, l2, undefined, Sgp4OpsMode.IMPROVED);
       const state = Sgp4.propagate(rec, seconds / 60);
 
-      if (!state.position || !state.velocity) throw Error(`Propagation error ${rec.error}`);
+      if (!state.position || !state.velocity) {
+        throw Error(`Propagation error ${rec.error}`);
+      }
       const metres = distance(state.position, p) * 1000;
       const metresPerSecond = distance(state.velocity, v) * 1000;
 
@@ -91,7 +93,7 @@ describe('Orekit 14.0 reference comparisons', () => {
     }
     it(`RK8/9 ninth-order advancement at default tolerance, a=${semimajorAxis} km, t=${dt} s`, () => {
       const elements = new ClassicalElements({ epoch, semimajorAxis, eccentricity, inclination, rightAscension, argPerigee, trueAnomaly, mu });
-      const solver = new RungeKutta89Propagator(elements.toJ2000(), new ForceModel().setGravity(mu), undefined, { advancementOrder: 9 });
+      const solver = new RungeKutta89Propagator(elements.toJ2000(), new ForceModel().setGravity(mu));
       const actual = solver.propagate(epoch.roll(dt));
 
       expect(distance(actual.position, p)).toBeLessThan(1e-6);
@@ -114,7 +116,7 @@ describe('Orekit 14.0 reference comparisons', () => {
 
   for (const [date, gps, tt] of data.time) {
     it(`GPS elapsed seconds and TT minus UTC on ${date}`, () => {
-      const utc = EpochUTC.fromDateTime(new Date(date + 'T00:00:00Z'));
+      const utc = EpochUTC.fromDateTime(new Date(`${date}T00:00:00Z`));
       const actual = utc.toGPS();
 
       expect(Math.abs(actual.week * 604800 + actual.seconds - gps)).toBeLessThan(1e-6);

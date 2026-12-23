@@ -215,7 +215,7 @@ console.log(state.position.magnitude());
 
 **Type:** Numerical (Adaptive step)
 
-Each step computes both eighth- and ninth-order estimates. The propagator advances with the eighth-order state by default. To use the ninth-order state at the default tolerance of `1e-9`, pass the fourth constructor argument.
+Each step computes both eighth- and ninth-order estimates. By default the propagator advances with the ninth-order state for point gravity alone and eighth order for perturbed motion. The choice follows changes to the force model. To pin either order at the default tolerance of `1e-9`, pass the fourth constructor argument.
 
 ```typescript
 const solver = new RungeKutta89Propagator(initialState, forceModel, undefined, { advancementOrder: 9 });
@@ -281,7 +281,7 @@ All propagators share these capabilities from the base `Propagator` class:
 
 - **`propagate(epoch)`** - Propagate to an `EpochUTC` and return a `J2000` state (km, km/s)
 - **`ephemeris(start, stop, interval?, options?)`** samples every 60 seconds by default and always includes the exact stop for a forward interval. The result is a `VerletBlendInterpolator`.
-  Set `{ paddingSamples: 5 }` to propagate five additional samples on each side before calling `.toLagrange(10)`. This reduces one-sided interpolation near the requested boundaries. The returned window includes the extra samples and the propagator ends at the last padded epoch. Padding defaults to zero. Use it only where the trajectory is valid and smooth across the extended window. Reduce the sampling interval for rapidly changing motion.
+  Set `{ paddingSamples: 5 }` to propagate five additional samples on each side before calling `.toLagrange(10)`. This reduces one-sided interpolation near the requested boundaries. The returned window includes the extra samples and the propagator ends at the last padded epoch. By default, Kepler ephemerides on a uniform grid add five internal samples per side when converted with `.toLagrange(10)`. This leaves the requested window and propagator state unchanged. Set `paddingSamples: 0` to disable this behavior. Other propagators require explicit padding. Use it only where the trajectory is valid and smooth across the extended window. Reduce the sampling interval for rapidly changing motion.
 - **`maneuver(thrust, interval?)`** / **`ephemerisManeuver(start, finish, maneuvers, interval?)`** - Apply `Thrust` maneuvers (`Sgp4Propagator` cannot)
 - **`checkpoint()` / `restore(index)` / `clearCheckpoints()`** - Save and restore propagator state
 - **`reset()`** - Reset to initial state

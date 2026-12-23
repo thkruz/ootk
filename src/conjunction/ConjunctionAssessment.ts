@@ -110,7 +110,7 @@ export interface ConjunctionAssessmentOptions {
   tcaTolerance?: Seconds;
 
   /**
-   * Refine the selected minimum using relative motion and repropagation (default false).
+   * Refine the selected minimum using relative motion and repropagation (default true).
    * Corrections stay within one search tolerance and the assessment window. The
    * returned epoch is limited by the spacing of representable EpochUTC timestamps.
    */
@@ -233,7 +233,7 @@ export class ConjunctionAssessment {
     const candidate = tcaSearchMode === 'coarse-to-fine'
       ? this.findTCACoarseToFine_(startTime, endTime, searchStepSize, tcaTolerance, coarseStepCap)
       : this.findTCA(startTime, endTime, searchStepSize, tcaTolerance);
-    const tca = options.refineTca ? this.refineTca_(candidate, startTime, endTime, tcaTolerance) : candidate;
+    const tca = options.refineTca !== false ? this.refineTca_(candidate, startTime, endTime, tcaTolerance) : candidate;
 
     // Propagate states to TCA
     const primaryState = this.primaryProp.propagate(tca);

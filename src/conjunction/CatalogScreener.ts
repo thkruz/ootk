@@ -50,7 +50,7 @@ export interface CatalogScreeningOptions {
   searchStepSize?: Seconds;
   /** TCA tolerance in seconds (default: 0.001s) */
   tcaTolerance?: Seconds;
-  /** Refine each candidate TCA using relative motion (default false). */
+  /** Refine each candidate TCA using relative motion (default true). */
   refineTca?: boolean;
   /** Use high-fidelity propagation (RungeKutta89 instead of SGP4) */
   useHighFidelity?: boolean;

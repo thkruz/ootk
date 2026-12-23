@@ -68,7 +68,7 @@ export abstract class Propagator {
    * @param stop Ephemeris stop epoch.
    * @param interval Sample spacing in seconds (default 60).
    * @param options Optional sampling settings.
-   * @param options.paddingSamples Extra samples per side (default 0).
+   * @param options.paddingSamples Explicit extra samples per side. Zero disables automatic Kepler interpolation padding.
    * @returns Interpolator whose window includes any padding.
    */
   ephemeris(

@@ -23,23 +23,27 @@ import { ForceModel } from '../force/ForceModel';
 
 // / Runge-Kutta 8(9) adaptive numerical propagator.
 export class RungeKutta89Propagator extends RungeKuttaAdaptive {
-  /** Order of the solution used to advance the state after an accepted step. */
-  readonly advancementOrder: 8 | 9;
+  private readonly requestedOrder_?: 8 | 9;
+
+  /** Follow force model changes unless the caller explicitly selected an order. */
+  get advancementOrder(): 8 | 9 {
+    return this.requestedOrder_ ?? (this.forceModel_.isPointMassOnly ? 9 : 8);
+  }
 
   /**
    * @param initState Initial inertial state.
    * @param forceModel Force model, defaulting to point gravity.
    * @param tolerance Local error tolerance, defaulting to 1e-9.
-   * @param options Select ninth-order advancement with `{ advancementOrder: 9 }`. Defaults to eighth order.
+   * @param options Override the default order (9 for point gravity alone, 8 otherwise).
    */
   constructor(initState: J2000, forceModel?: ForceModel, tolerance?: number, options: { advancementOrder?: 8 | 9 } = {}) {
     super(initState, forceModel, tolerance);
-    const { advancementOrder = 8 } = options;
+    const { advancementOrder } = options;
 
-    if (advancementOrder !== 8 && advancementOrder !== 9) {
+    if (advancementOrder !== undefined && advancementOrder !== 8 && advancementOrder !== 9) {
       throw new ValidationError('Advancement order must be 8 or 9', 'advancementOrder', advancementOrder);
     }
-    this.advancementOrder = advancementOrder;
+    this.requestedOrder_ = advancementOrder;
   }
 
   protected override get advanceWithEmbedded(): boolean {

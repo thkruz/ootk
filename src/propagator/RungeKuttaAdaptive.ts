@@ -40,7 +40,7 @@ export abstract class RungeKuttaAdaptive extends Propagator {
    */
   constructor(
     private readonly initState_: J2000,
-    private forceModel_: ForceModel = new ForceModel().setGravity(),
+    protected forceModel_: ForceModel = new ForceModel().setGravity(),
     private readonly tolerance_: number = 1e-9,
   ) {
     super();
