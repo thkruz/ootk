@@ -251,7 +251,8 @@ describe('v8: Satellite.rae against an independent topocentric computation', () 
     // equinoxes (~1 arcsec) plus polar motion (~0.3 arcsec): tens of meters at this range.
     expect(el).toBeGreaterThan(10);
     expect(Math.abs(rae.rng - rng)).toBeLessThan(1e-6);
-    expect(Math.abs(rae.az - az)).toBeLessThan(1e-6);
+    // The site is due south of the satellite, so rounding can put azimuth on either side of north.
+    expect(Math.abs(((rae.az - az + 540) % 360) - 180)).toBeLessThan(1e-6);
     expect(Math.abs(rae.el - el)).toBeLessThan(1e-6);
   });
 });
