@@ -280,7 +280,8 @@ console.log(state.position.magnitude());
 All propagators share these capabilities from the base `Propagator` class:
 
 - **`propagate(epoch)`** - Propagate to an `EpochUTC` and return a `J2000` state (km, km/s)
-- **`ephemeris(start, stop, interval?)`** - Sample from `start` to `stop` every `interval` seconds (default 60; the last sample is exactly at `stop`) and return a `VerletBlendInterpolator`
+- **`ephemeris(start, stop, interval?, options?)`** samples every 60 seconds by default and always includes the exact stop for a forward interval. The result is a `VerletBlendInterpolator`.
+  Set `{ paddingSamples: 5 }` to propagate five additional samples on each side before calling `.toLagrange(10)`. This reduces one-sided interpolation near the requested boundaries. The returned window includes the extra samples and the propagator ends at the last padded epoch. Padding defaults to zero. Use it only where the trajectory is valid and smooth across the extended window. Reduce the sampling interval for rapidly changing motion.
 - **`maneuver(thrust, interval?)`** / **`ephemerisManeuver(start, finish, maneuvers, interval?)`** - Apply `Thrust` maneuvers (`Sgp4Propagator` cannot)
 - **`checkpoint()` / `restore(index)` / `clearCheckpoints()`** - Save and restore propagator state
 - **`reset()`** - Reset to initial state

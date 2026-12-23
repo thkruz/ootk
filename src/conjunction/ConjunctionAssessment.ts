@@ -109,6 +109,13 @@ export interface ConjunctionAssessmentOptions {
   /** TCA search tolerance in seconds */
   tcaTolerance?: Seconds;
 
+  /**
+   * Refine the selected minimum using relative motion and repropagation (default false).
+   * Corrections stay within one search tolerance and the assessment window. The
+   * returned epoch is limited by the spacing of representable EpochUTC timestamps.
+   */
+  refineTca?: boolean;
+
   /** Step size for initial TCA search in seconds */
   searchStepSize?: Seconds;
 
@@ -223,9 +230,10 @@ export class ConjunctionAssessment {
     }
 
     // Find Time of Closest Approach (TCA)
-    const tca = tcaSearchMode === 'coarse-to-fine'
+    const candidate = tcaSearchMode === 'coarse-to-fine'
       ? this.findTCACoarseToFine_(startTime, endTime, searchStepSize, tcaTolerance, coarseStepCap)
       : this.findTCA(startTime, endTime, searchStepSize, tcaTolerance);
+    const tca = options.refineTca ? this.refineTca_(candidate, startTime, endTime, tcaTolerance) : candidate;
 
     // Propagate states to TCA
     const primaryState = this.primaryProp.propagate(tca);
@@ -336,6 +344,51 @@ export class ConjunctionAssessment {
       primaryCovariance,
       secondaryCovariance,
     });
+  }
+
+  /** Polish one minimum without shifting the physical epoch of either propagator. */
+  private refineTca_(candidate: EpochUTC, start: EpochUTC, end: EpochUTC, tolerance: Seconds): EpochUTC {
+    const lo = Math.max(start.posix, candidate.posix - tolerance);
+    const hi = Math.min(end.posix, candidate.posix + tolerance);
+
+    if (!(lo < hi)) {
+      return candidate;
+    }
+
+    let best = candidate;
+    let primary = this.primaryProp.propagate(best);
+    let secondary = this.secondaryProp.propagate(best);
+    let dr = secondary.position.subtract(primary.position);
+
+    // Minimize |dr + dv * dt| locally. Only accept a shorter range measured
+    // with the actual propagators, since relative acceleration can matter.
+    for (let i = 0; i < 4; i++) {
+      const dv = secondary.velocity.subtract(primary.velocity);
+      const speedSquared = dv.dot(dv);
+
+      if (!(speedSquared > 0)) {
+        break;
+      }
+      const dt = -dr.dot(dv) / speedSquared;
+      const time = Math.max(lo, Math.min(hi, best.posix + dt));
+
+      if (!Number.isFinite(time) || time === best.posix) {
+        break;
+      }
+      const trial = new EpochUTC(time as Seconds);
+
+      primary = this.primaryProp.propagate(trial);
+      secondary = this.secondaryProp.propagate(trial);
+      const separation = secondary.position.subtract(primary.position);
+
+      if (!(separation.dot(separation) < dr.dot(dr))) {
+        break;
+      }
+      best = trial;
+      dr = separation;
+    }
+
+    return best;
   }
 
   /**

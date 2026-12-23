@@ -20,6 +20,22 @@ class Generate {
     }
 
     public static void main(String[] args) throws Exception {
+        // Two bodies at closest approach in SI. Relative position is perpendicular
+        // to relative velocity. Generate the search inputs by propagating backwards.
+        for (double[] x : new double[][] {
+            {5000000, 4000000, 3000000, -5000, 5000, 2200},
+            {4999999.9999800045, 3999999.99999, 2999999.9999995558, -4900, 5000, -2300}
+        }) {
+            var pv = new PVCoordinates(new Vector3D(x[0], x[1], x[2]), new Vector3D(x[3], x[4], x[5]));
+            var orbit = new CartesianOrbit(pv, axes, epoch, 3.986004415e14);
+            state("encounter", Arrays.toString(x), orbit.shiftedBy(-317.625).getPVCoordinates());
+        }
+        var retro = new KeplerianOrbit(26560000, .65, 2.1, .7, 1.2, -.3,
+                PositionAngleType.TRUE, axes, epoch, 3.986004415e14);
+        for (int dt = 0; dt <= 720; dt += 30) {
+            state("interpolation", Integer.toString(dt), retro.shiftedBy(dt).getPVCoordinates());
+        }
+
         // Native TEME, relative SI seconds only. No terrestrial frame conversion or EOP files.
         // Effective dates of integer UTC steps since 1972 (IERS Bulletin C).
         TimeScalesFactory.addUTCTAIOffsetsLoader(() -> {

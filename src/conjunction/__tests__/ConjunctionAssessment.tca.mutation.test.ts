@@ -82,7 +82,7 @@ const run = (
   span: number,
   step: number,
   mode?: 'coarse-to-fine',
-  extra: { tolerance?: number; coarseStepCap?: number } = {},
+  extra: { tolerance?: number; coarseStepCap?: number; refineTca?: boolean } = {},
 ) => {
   const pp = new StillPropagator();
   const sp = new OffsetXPropagator(g, dg);
@@ -93,6 +93,7 @@ const run = (
     startTime: t0,
     endTime: t0.roll(span as Seconds),
     searchStepSize: step as Seconds,
+    refineTca: extra.refineTca,
     ...(mode ? { tcaSearchMode: mode } : {}),
     ...(extra.tolerance ? { tcaTolerance: extra.tolerance as Seconds } : {}),
     ...(extra.coarseStepCap ? { coarseStepCap: extra.coarseStepCap as Seconds } : {}),
@@ -123,6 +124,33 @@ const bruteMin = (g: (t: number) => number, span: number): { t: number; r: numbe
 
   return best;
 };
+
+describe('optional TCA refinement', () => {
+  for (const mode of [undefined, 'coarse-to-fine'] as const) {
+    it(`refines a fast crossing after ${mode ?? 'branch-and-bound'} without changing the default`, () => {
+      const center = 12.345678;
+      const search = (refineTca?: boolean) => run((t) => 4 * (t - center), () => 4, 30, 10, mode, { refineTca });
+      const coarse = search();
+      const refined = search(true);
+
+      expect(search(false).times).toEqual(coarse.times);
+      expect(refined.tca).toBe(t0.posix + center - t0.posix);
+      expect(refined.miss).toBeLessThan(5e-7);
+      expect(refined.miss).toBeLessThan(coarse.miss);
+      expect(refined.times[refined.times.length - 1]).toBe(refined.tca);
+    });
+  }
+
+  it('respects the search bounds and handles zero relative speed', () => {
+    const edge = run((t) => 35 - t, () => -1, 30, 10, undefined, { refineTca: true });
+    const flat = run(() => 2, () => 0, 30, 10, 'coarse-to-fine', { refineTca: true });
+
+    expect(edge.tca).toBe(30);
+    expect(Math.max(...edge.times)).toBe(30);
+    expect(flat.miss).toBe(2);
+    expect(flat.times.every(Number.isFinite)).toBe(true);
+  });
+});
 
 describe('TCA below timestamp resolution', () => {
   for (const mode of [undefined, 'coarse-to-fine'] as const) {

@@ -43,3 +43,7 @@ This is an inventory of selected capabilities, not a claim of library-wide parit
 
 For each extension, record the input data version, model options, reference axes, time scale, units, comparison interval and physical tolerances. Keep model differences separate from agreement tests.
 
+
+## Operational predictions
+
+`prediction.test.ts` checks both TCA searches against an encounter constructed at closest approach and shifted back 317.625 seconds in Orekit. It also compares padded 60-second Lagrange interpolation with direct Orekit states every 30 seconds on an eccentric retrograde orbit. Both use the same two-body gravitational parameter as OOTK.
