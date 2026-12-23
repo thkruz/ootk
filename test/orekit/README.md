@@ -149,3 +149,10 @@ These tests use fixed vectors and require no Java installation.
 - `eop.test.ts` checks daily [USNO finals2000A](https://maia.usno.navy.mil/ser7/finals2000A.all) records and interpolation against Orekit 14 EOPHistory. To refresh the bundled snapshot use `tsx scripts/generate-eop.ts path/to/finals2000A.all`. The generated header records the input hash. Check the coverage and forecast dates in the coordinate guide after a refresh.
 - `iers2010.test.ts` compares EME2000 and ITRF positions and velocities with Orekit 14 non-interpolating frame transforms (IERS_2010, simple EOP) and an independent ERFA rotation using bp00, xys06a, c2ixys, era00 and pom00. The position tolerance is 1 mm. Subdaily tides are excluded. The estimation fixture also uses this default for station axes.
 - `orientationOptions.test.ts` covers strict data overrides, forecasts, fallback, length of day and the pre-IERS legacy option. The GMST identity in `teme.test.ts` applies to that legacy chain.
+
+## Campaign D
+
+- `collision.test.ts` checks stationary Gaussian sphere probabilities and moving encounters with highly unequal variances. Independent integration covers cases where Orekit Patera2005 loses accuracy.
+- `gibbs.test.ts` checks short arcs against 70-digit Gibbs calculations on the supplied positions. Orekit IodGibbs works in metres, so unit conversion can change the last bits of the inputs.
+- `observability.test.ts` checks Batch and Levenberg–Marquardt fit diagnostics. Check `converged` and `observability.weaklyConstrained` separately. A small formal uncertainty cannot rule out a second solution.
+- `sampling.test.ts` compares a one-hour small-spread covariance with the Orekit Cartesian state transition matrix. Use the same gravitational parameter for both propagators.

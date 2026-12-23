@@ -225,6 +225,7 @@ export class BatchLeastSquaresOD {
       covariance,
       weightedRms,
       converged,
+      this.nominal_,
     );
   }
 }

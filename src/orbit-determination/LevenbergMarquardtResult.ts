@@ -18,9 +18,13 @@
 import type { Observation } from '../observation/Observation';
 import { StateCovariance } from '../covariance/StateCovariance';
 import { J2000 } from '../coordinate/J2000';
+import { OrbitFitObservability } from './OrbitFitObservability';
 
 // / Levenberg-Marquardt orbit determination result.
 export class LevenbergMarquardtResult {
+  /** Local uncertainty and orbit checks at the returned state, even if convergence failed. */
+  readonly observability: OrbitFitObservability;
+
   /** Original observation omitted by the validated single-outlier refit, if any. */
   rejectedObservation?: Observation;
 
@@ -33,6 +37,7 @@ export class LevenbergMarquardtResult {
    * @param rms The root-mean-squared error.
    * @param iterations The number of iterations performed.
    * @param converged Whether the solver converged.
+   * @param seedAtEpoch Initial estimate propagated to the returned state epoch.
    */
   constructor(
     public state: J2000,
@@ -40,7 +45,8 @@ export class LevenbergMarquardtResult {
     public rms: number,
     public iterations: number,
     public converged: boolean,
+    seedAtEpoch?: J2000,
   ) {
-    // Nothing to do here.
+    this.observability = new OrbitFitObservability(state, covariance, seedAtEpoch);
   }
 }

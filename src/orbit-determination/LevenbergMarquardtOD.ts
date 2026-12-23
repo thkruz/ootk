@@ -308,6 +308,7 @@ export class LevenbergMarquardtOD {
       currentRms,
       iter,
       converged,
+      this.nominal_,
     );
   }
 }

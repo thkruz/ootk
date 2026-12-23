@@ -18,9 +18,13 @@
 import type { Observation } from '../observation/Observation';
 import { StateCovariance } from '../covariance/StateCovariance';
 import { J2000 } from '../coordinate/J2000';
+import { OrbitFitObservability } from './OrbitFitObservability';
 
 // / Batch least squares orbit determination result.
 export class BatchLeastSquaresResult {
+  /** Local uncertainty and orbit checks at the returned state, even if convergence failed. */
+  readonly observability: OrbitFitObservability;
+
   /** Original observation omitted by the validated single-outlier refit, if any. */
   rejectedObservation?: Observation;
 
@@ -32,13 +36,15 @@ export class BatchLeastSquaresResult {
    * @param covariance The solved covariance (inverse of A^T W A at [state]).
    * @param rms The noise-weighted RMS of the residuals at [state] (about 1 for a fit at the noise floor).
    * @param converged True only if the RMS tolerance was met before `maxIter` was exhausted.
+   * @param seedAtEpoch Initial estimate propagated to the returned state epoch.
    */
   constructor(
     public state: J2000,
     public covariance: StateCovariance,
     public rms: number,
     public converged: boolean = false,
+    seedAtEpoch?: J2000,
   ) {
-    // Nothing to do here.
+    this.observability = new OrbitFitObservability(state, covariance, seedAtEpoch);
   }
 }

@@ -209,6 +209,60 @@ export const PC_NEGLIGIBLE = 1e-30;
 const PC_ABS_TOL_FACTOR = 1e-16;
 
 /**
+ * Orthogonal Jacobi rotations for a 2D or 3D position covariance. Rotate the miss
+ * alongside the covariance. Updating each diagonal by its own correction avoids
+ * losing the smaller variance to subtraction of the trace and discriminant.
+ */
+function principalAxes_(covariance: Matrix, miss: number[]): { mean: number; sigma: number }[] {
+  const a = covariance.elements.map((row) => row.slice());
+  const n = miss.length;
+
+  // Each rotation annihilates the largest remaining off-diagonal entry.
+  for (let iteration = 0; iteration < 32; iteration++) {
+    let p = 0;
+    let q = 1;
+
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (Math.abs(a[i][j]) > Math.abs(a[p][q])) {
+          p = i;
+          q = j;
+        }
+      }
+    }
+    const cross = a[p][q];
+
+    if (cross === 0) {
+      break;
+    }
+
+    const delta = a[p][p] - a[q][q];
+    const t = (2 * cross) / (delta + (delta < 0 ? -1 : 1) * Math.hypot(delta, 2 * cross));
+    const c = 1 / Math.hypot(1, t);
+    const s = t * c;
+
+    a[p][p] += t * cross;
+    a[q][q] -= t * cross;
+    a[p][q] = 0;
+    a[q][p] = 0;
+    [miss[p], miss[q]] = [c * miss[p] + s * miss[q], c * miss[q] - s * miss[p]];
+    for (let k = 0; k < n; k++) {
+      if (k !== p && k !== q) {
+        const x = a[p][k];
+        const y = a[q][k];
+
+        a[p][k] = c * x + s * y;
+        a[k][p] = a[p][k];
+        a[q][k] = c * y - s * x;
+        a[k][q] = a[q][k];
+      }
+    }
+  }
+
+  return miss.map((mean, i) => ({ mean, sigma: Math.sqrt(Math.max(0, a[i][i])) })).sort((x, y) => y.sigma - x.sigma);
+}
+
+/**
  * Probability of Collision calculator for short-term (linear relative motion) encounters.
  *
  * Projects the combined position covariance onto the encounter plane (perpendicular to the
@@ -310,22 +364,9 @@ export class ProbabilityOfCollision {
    * @returns Probability of collision (0 to 1)
    */
   private static calculatePc2D(x: number, y: number, cov2D: Matrix, radius: number): number {
-    const c11 = cov2D.elements[0][0];
-    const c12 = cov2D.elements[0][1];
-    const c22 = cov2D.elements[1][1];
+    const [major, minor] = principalAxes_(cov2D, [x, y]);
 
-    // Principal axes: lambda1 >= lambda2, major axis at angle theta from the x axis
-    const trace = c11 + c22;
-    const discriminant = Math.hypot(c11 - c22, 2 * c12);
-    const lambda1 = (trace + discriminant) / 2;
-    const lambda2 = (trace - discriminant) / 2;
-    const theta = 0.5 * Math.atan2(2 * c12, c11 - c22);
-    const cosT = Math.cos(theta);
-    const sinT = Math.sin(theta);
-    const xm = cosT * x + sinT * y;
-    const ym = -sinT * x + cosT * y;
-
-    return this.pcPrincipalAxes_(xm, ym, Math.sqrt(Math.max(lambda1, 0)), Math.sqrt(Math.max(lambda2, 0)), radius);
+    return this.pcPrincipalAxes_(major.mean, minor.mean, major.sigma, minor.sigma, radius);
   }
 
   /**
@@ -432,51 +473,46 @@ export class ProbabilityOfCollision {
   }
 
   /**
-   * Fallback for (near) zero relative velocity, where no encounter plane exists: the
-   * instantaneous probability that the relative position lies inside the hard-body sphere, using
-   * an isotropic Gaussian with the mean position variance sigma^2 = trace(C) / 3.
-   *
-   * |r| then follows a noncentral chi distribution with 3 degrees of freedom; for miss d and
-   * radius R:
-   * P = Phi((R - d) / sigma) - Phi((-R - d) / sigma)
-   *     - sigma / (d sqrt(2 pi)) [exp(-(d - R)^2 / (2 sigma^2)) - exp(-(d + R)^2 / (2 sigma^2))],
-   * which tends to erf(R / (sigma sqrt 2)) - sqrt(2 / pi) (R / sigma) exp(-R^2 / (2 sigma^2)) as
-   * d -> 0. It is continuous in d (no 3-sigma cut-off).
-   *
-   * @param relativePosition Relative position vector (km)
-   * @param posCovariance 3x3 position covariance (km^2)
-   * @param combinedRadius Combined hard body radius (km)
-   * @returns Probability of collision (0 to 1)
+   * Instantaneous overlap for a stationary encounter. Condition on the narrowest
+   * principal axis so each slice is an independent Gaussian disc. Integrating
+   * positive slice probabilities avoids cancellation in the noncentral chi CDF.
    */
-  private static calculate3D(
-    relativePosition: Vector3D,
-    posCovariance: Matrix,
-    combinedRadius: number,
-  ): number {
-    const d = relativePosition.magnitude();
-    const avgVariance =
-      (posCovariance.elements[0][0] + posCovariance.elements[1][1] + posCovariance.elements[2][2]) / 3;
-    const sigma = Math.sqrt(Math.max(avgVariance, 0));
-    const rr = combinedRadius;
+  private static calculate3D(position: Vector3D, covariance: Matrix, radius: number): number {
+    const [x, y, z] = principalAxes_(covariance, [position.x, position.y, position.z]);
 
-    if (!(sigma > 1e-12)) {
-      return d <= rr ? 1.0 : 0.0;
+    if (x.sigma === 0) {
+      return position.magnitude() <= radius ? 1 : 0;
+    }
+    if (!(radius > 0)) {
+      return 0;
+    }
+    if (z.sigma === 0) {
+      const h2 = (radius - z.mean) * (radius + z.mean);
+
+      return h2 > 0 ? this.pcPrincipalAxes_(x.mean, y.mean, x.sigma, y.sigma, Math.sqrt(h2)) : 0;
     }
 
-    const radialTerm = normalIntervalProbability_((-rr - d) / sigma, (rr - d) / sigma);
-    let correction: number;
-
-    if (d < 1e-9 * sigma) {
-      // d -> 0 limit of the bracketed term
-      correction = Math.sqrt(2 / Math.PI) * (rr / sigma) * Math.exp(-(rr * rr) / (2 * sigma * sigma));
-    } else {
-      const e1 = Math.exp(-((d - rr) ** 2) / (2 * sigma * sigma));
-      const e2 = Math.exp(-((d + rr) ** 2) / (2 * sigma * sigma));
-
-      correction = (sigma / (d * SQRT_2PI)) * (e1 - e2);
+    // Isotropic spheres can align the miss with z for analytic, centred discs.
+    if (x.sigma === z.sigma) {
+      z.mean = position.magnitude();
+      x.mean = 0;
+      y.mean = 0;
     }
+    const centred = x.sigma === y.sigma && x.mean === 0 && y.mean === 0;
+    // The discarded standard-normal tails beyond 12 sigma total less than 4e-33.
+    const lo = Math.max(-12, (-radius - z.mean) / z.sigma);
+    const hi = Math.min(12, (radius - z.mean) / z.sigma);
+    const slice = (u: number): number => {
+      const dz = u * z.sigma;
+      const h2 = Math.max(0, (radius - z.mean - dz) * (radius + z.mean + dz));
+      const pc = centred
+        ? -Math.expm1(-h2 / (2 * x.sigma ** 2))
+        : this.pcPrincipalAxes_(x.mean, y.mean, x.sigma, y.sigma, Math.sqrt(h2));
 
-    return Math.min(Math.max(radialTerm - correction, 0), 1);
+      return Math.exp(-0.5 * u * u) * pc / SQRT_2PI;
+    };
+
+    return Math.min(1, adaptiveGk15_(slice, lo, hi, 1e-11, PC_NEGLIGIBLE * 1e-6, 16));
   }
 
   /**
