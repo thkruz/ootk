@@ -21,6 +21,7 @@ import { ClassicalElements } from '../coordinate/ClassicalElements';
 import { EpochUTC } from '../time/EpochUTC';
 import { J2000 } from '../coordinate/J2000';
 import { Seconds } from '../types/types';
+import { sampleManeuvers } from './ManeuverEphemeris';
 import { Propagator } from './Propagator';
 
 // / Kepler analytical two-body propagator.
@@ -79,32 +80,7 @@ export class KeplerPropagator extends Propagator {
   }
 
   ephemerisManeuver(start: EpochUTC, finish: EpochUTC, maneuvers: Thrust[], interval = 60.0): VerletBlendInterpolator {
-    // Compare raw POSIX seconds; relational operators on Epoch objects coerce via toISOString().
-    const tMvr = maneuvers.slice(0).filter((mvr) => mvr.center.posix >= start.posix && mvr.center.posix <= finish.posix);
-    const ephemeris: J2000[] = [];
-
-    if (tMvr.length === 0 || tMvr[0].start.posix > start.posix) {
-      ephemeris.push(this.propagate(start));
-    }
-    for (const mvr of tMvr) {
-      while (this.cacheState_.epoch.posix < mvr.center.posix) {
-        const step = Math.min(mvr.center.difference(this.cacheState_.epoch), interval) as Seconds;
-
-        this.propagate(this.cacheState_.epoch.roll(step));
-        if (this.cacheState_.epoch.posix !== mvr.center.posix) {
-          ephemeris.push(this.cacheState_);
-        }
-      }
-      ephemeris.push(...this.maneuver(mvr));
-    }
-    while (this.cacheState_.epoch.posix < finish.posix) {
-      const step = Math.min(finish.difference(this.cacheState_.epoch), interval) as Seconds;
-
-      this.propagate(this.cacheState_.epoch.roll(step));
-      ephemeris.push(this.cacheState_);
-    }
-
-    return new VerletBlendInterpolator(ephemeris);
+    return sampleManeuvers(this, start, finish, maneuvers, interval as Seconds, this.elements_.mu);
   }
 
   checkpoint(): number {

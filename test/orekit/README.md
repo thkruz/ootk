@@ -61,3 +61,7 @@ The synthetic GEO fits use 21 observations spaced 1,436 s apart beginning 2024-0
 Run `node test/orekit/generate.mjs` to regenerate the inversion rows in `vectors.json`. Generate.inversion builds numeric zero-drag TLEs directly in Orekit 14 and propagates them in TEME before any line formatting. Each row contains [Unix milliseconds, elapsed seconds], position in km and velocity in km/s. Only the initial state is passed to the fitter.
 
 `rv2tle.test.ts` compares the default and position-only fits at the epoch and five forecast horizons. Three orbits exercise large day-ahead drift from rounding. Two others retain the previous fit because a candidate that passed those five horizons increased errors between them. The extra samples at 40 minutes and 21 hours capture those excursions.
+
+## Maneuver interpolation
+
+Generate.maneuvers supplies J2000-relative Cartesian states from Orekit 14. The maneuver rows hold [duration in seconds, elapsed seconds], position in km and velocity in km/s. At 180 seconds, a QSW vector of (−3, 4, 12) m/s is applied as an impulse or over 60 seconds. The finite burn uses Cartesian DP853 and constant thrust with negligible mass loss. The coast starts from terminal position and velocity only, excluding thrust acceleration. Run `node test/orekit/generate.mjs` to refresh the rows used by `maneuver.test.ts`.

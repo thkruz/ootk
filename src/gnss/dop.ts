@@ -65,6 +65,32 @@ export const SINGULAR_DOP: Readonly<DilutionOfPrecision> = Object.freeze({
 
 const SPEED_OF_LIGHT_M_S = 299792458;
 
+// R has the same singular values as the geometry. Its smallest exceeds t
+// exactly when I - t² R^-1 R^-T is positive definite. Test that condition
+// with Cholesky only when the cheaper Frobenius bound is inconclusive.
+function hasFullRank(inverse: number[][], t: number): boolean {
+  const lower = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j <= i; j++) {
+      let value = i === j ? 1 : 0;
+
+      for (let k = i; k < 4; k++) {
+        value -= (t * inverse[i][k]) * (t * inverse[j][k]);
+      }
+      for (let k = 0; k < j; k++) {
+        value -= lower[i][k] * lower[j][k];
+      }
+      if (i === j && !(value > 0)) {
+        return false;
+      }
+      lower[i][j] = i === j ? Math.sqrt(value) : value / lower[j][j];
+    }
+  }
+
+  return true;
+}
+
 /**
  * Dilution of precision for a set of satellites, from their look angles.
  *
@@ -81,7 +107,7 @@ const SPEED_OF_LIGHT_M_S = 299792458;
  * @param lookAngles - Azimuth and elevation of each satellite, degrees.
  * @param options - See {@link DopOptions}.
  * @returns The DOP values, or {@link SINGULAR_DOP} (all `Infinity`) for fewer than four satellites
- * or singular geometry (for example four satellites on one great circle through the zenith).
+ * or geometry with smallest singular value at or below 1e-12 times the square root of the satellite count.
  * @throws ValidationError if any angle is not finite.
  */
 export function calculateDop(lookAngles: readonly GnssLookAngle[], options: DopOptions = {}): DilutionOfPrecision {
@@ -130,11 +156,12 @@ export function calculateDop(lookAngles: readonly GnssLookAngle[], options: DopO
     return { ...SINGULAR_DOP };
   }
 
-  // D = R^-1 R^-T. Accumulate its diagonal one column of R^-1 at a time.
+  // D = R^-1 R^-T. Work right to left so each solved column can replace
+  // the corresponding column of R after the last solve that uses it.
   const d = [0, 0, 0, 0];
   const x = [0, 0, 0, 0];
 
-  for (let col = 0; col < 4; col++) {
+  for (let col = 3; col >= 0; col--) {
     for (let i = col; i >= 0; i--) {
       let rhs = i === col ? 1 : 0;
 
@@ -144,12 +171,22 @@ export function calculateDop(lookAngles: readonly GnssLookAngle[], options: DopO
       x[i] = rhs / r[i][i];
       d[i] += x[i] * x[i];
     }
+    for (let i = 0; i <= col; i++) {
+      r[i][col] = x[i];
+    }
   }
 
+  // GDOP = ||R^-1||_F bounds 1 / sigma_min from above. A tiny leading
+  // column can conceal dependence even when all QR diagonals pass.
+  const gdop = Math.sqrt(d[0] + d[1] + d[2] + d[3]);
+
+  if (gdop * tolerance >= 1 && !hasFullRank(r, tolerance)) {
+    return { ...SINGULAR_DOP };
+  }
   const tdop = Math.sqrt(d[3]);
 
   return {
-    gdop: Math.sqrt(d[0] + d[1] + d[2] + d[3]),
+    gdop,
     pdop: Math.sqrt(d[0] + d[1] + d[2]),
     hdop: Math.sqrt(d[0] + d[1]),
     vdop: Math.sqrt(d[2]),

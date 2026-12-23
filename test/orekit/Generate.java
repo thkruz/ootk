@@ -2,6 +2,11 @@ import java.io.*;
 import java.util.*;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.bodies.*;
+import org.hipparchus.ode.nonstiff.DormandPrince853Integrator;
+import org.orekit.attitudes.LofOffset;
+import org.orekit.forces.maneuvers.ConstantThrustManeuver;
+import org.orekit.propagation.SpacecraftState;
+import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.frames.*;
 import org.orekit.orbits.*;
 import org.orekit.propagation.analytical.tle.*;
@@ -40,6 +45,33 @@ class Generate {
         }
     }
 
+    static void maneuvers() {
+        double mu = 3.986004415e14;
+        var initial = new KeplerianOrbit(7200000, .03, .8, .7, 1.2, .6, PositionAngleType.TRUE, axes, epoch, mu);
+        var event = initial.shiftedBy(180);
+        var start = event.getDate();
+        var pv = event.getPVCoordinates();
+        var dv = new Vector3D(-3, 4, 12);
+        var kick = LOFType.QSW.rotationFromInertial(pv).applyInverseTo(dv);
+        var post = new KeplerianOrbit(new PVCoordinates(pv.getPosition(), pv.getVelocity().add(kick)), axes, start, mu);
+        state("maneuver", "[0,0]", initial.getPVCoordinates());
+        for (double dt : new double[]{-30, -1, -.25, 0, .25, 30, 60}) {
+            state("maneuver", "[0," + (180 + dt) + "]", (dt < 0 ? event : post).shiftedBy(dt).getPVCoordinates());
+        }
+        // Suppress mass loss and put triggers outside the integration interval.
+        var p = new NumericalPropagator(new DormandPrince853Integrator(1e-6, 15, 1e-9, 1e-14));
+        p.setOrbitParamsType(OrbitParamsType.CARTESIAN);
+        p.setInitialState(new SpacecraftState(event).withMass(1000));
+        p.addForceModel(new ConstantThrustManeuver(start.shiftedBy(-1), 62, 1000 * dv.getNorm() / 60,
+            1e20, new LofOffset(axes, LOFType.QSW), dv.normalize()));
+        for (double dt : new double[]{.25, 15, 30, 45, 59, 60}) {
+            state("maneuver", "[60," + (180 + dt) + "]", p.propagate(start.shiftedBy(dt)).getPVCoordinates());
+        }
+        var end = p.getInitialState().getPVCoordinates();
+        var coast = new KeplerianOrbit(new PVCoordinates(end.getPosition(), end.getVelocity()), axes, start.shiftedBy(60), mu);
+        state("maneuver", "[60,270]", coast.shiftedBy(30).getPVCoordinates());
+    }
+
     public static void main(String[] args) throws Exception {
         // Two bodies at closest approach in SI. Relative position is perpendicular
         // to relative velocity. Generate the search inputs by propagating backwards.
@@ -74,6 +106,7 @@ class Generate {
                 + "\t" + d.timeScalesOffset(TimeScalesFactory.getTT(), TimeScalesFactory.getUTC()));
         }
         inversion();
+        maneuvers();
         BufferedReader lines = new BufferedReader(new InputStreamReader(System.in));
         String first;
         int id = 0;

@@ -27,6 +27,7 @@ import { Vector } from '../operations/Vector';
 import { Vector3D } from '../operations/Vector3D';
 import { VerletBlendInterpolator } from '../interpolator/VerletBlendInterpolator';
 
+import { sampleManeuvers } from './ManeuverEphemeris';
 import { Propagator } from './Propagator';
 
 // / Adaptive Runge-Kutta propagator base class.
@@ -292,18 +293,17 @@ export abstract class RungeKuttaAdaptive extends Propagator {
 
       return [this._cacheState];
     }
-    let tState = this.propagate(maneuver.start);
+    const epochs = Propagator.sampleEpochs_(maneuver.start, maneuver.stop, interval as Seconds);
+    const ephemeris = [this.propagate(epochs[0])];
 
     this.forceModel_.loadManeuver(maneuver);
-    const ephemeris: J2000[] = [tState];
-
-    while (tState.epoch.posix < maneuver.stop.posix) {
-      const step = Math.min(maneuver.stop.difference(tState.epoch), interval) as Seconds;
-
-      tState = this.propagate(tState.epoch.roll(step));
-      ephemeris.push(tState);
+    try {
+      for (let i = 1; i < epochs.length; i++) {
+        ephemeris.push(this.propagate(epochs[i]));
+      }
+    } finally {
+      this.forceModel_.clearManeuver();
     }
-    this.forceModel_.clearManeuver();
 
     return ephemeris;
   }
@@ -324,38 +324,7 @@ export abstract class RungeKuttaAdaptive extends Propagator {
     maneuvers: Thrust[],
     interval = 60.0 as Seconds,
   ): VerletBlendInterpolator {
-    /*
-     * Keep only maneuvers that overlap the [start, finish] window (interval overlap test:
-     * mvr.start <= finish && mvr.stop >= start), in chronological order. Compare raw POSIX
-     * seconds; relational operators on Epoch objects coerce via toISOString().
-     */
-    const tMvr = maneuvers
-      .filter((mvr) => mvr.start.posix <= finish.posix && mvr.stop.posix >= start.posix)
-      .sort((a, b) => a.start.posix - b.start.posix);
-    const ephemeris: J2000[] = [];
-
-    if (tMvr.length === 0 || tMvr[0].start.posix > start.posix) {
-      ephemeris.push(this.propagate(start));
-    }
-    for (const mvr of tMvr) {
-      while (this._cacheState.epoch.posix < mvr.start.posix) {
-        const step = Math.min(mvr.start.difference(this._cacheState.epoch), interval) as Seconds;
-
-        this.propagate(this._cacheState.epoch.roll(step));
-        if (this._cacheState.epoch.posix !== mvr.start.posix) {
-          ephemeris.push(this._cacheState);
-        }
-      }
-      ephemeris.push(...this.maneuver(mvr, interval));
-    }
-    while (this._cacheState.epoch.posix < finish.posix) {
-      const step = Math.min(finish.difference(this._cacheState.epoch), interval) as Seconds;
-
-      this.propagate(this._cacheState.epoch.roll(step));
-      ephemeris.push(this._cacheState);
-    }
-
-    return new VerletBlendInterpolator(ephemeris);
+    return sampleManeuvers(this, start, finish, maneuvers, interval, this.forceModel_);
   }
 
   checkpoint(): number {

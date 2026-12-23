@@ -303,3 +303,9 @@ All propagators share these capabilities from the base `Propagator` class:
 5. **Maximum accuracy required?** Use `RungeKutta89Propagator`
 
 6. **Need fixed output intervals?** Use `RungeKutta4Propagator` or use `ephemeris()` with any propagator
+
+### Interpolating maneuvers
+
+When the window includes a maneuver, `ephemerisManeuver` uses separate quintic Hermite segments. Each segment matches position, velocity and acceleration at both ends. An exact impulse time returns the post-burn state. A query just before it uses the incoming velocity. Numerical propagators include thrust in the acceleration during finite burns. Kepler continues to model each burn as an impulse at its center.
+
+The public ephemeris keeps the requested output spacing with additional event samples. Interpolation caches internal samples at most 60 seconds apart, so wide output spacing can increase memory and propagation work compared with the previous implementation. `getCachedState` can return an internal sample or an incoming state. Use `interpolate` on the returned object to retain these boundaries. Converting its public samples to a single cubic spline or Lagrange polynomial loses the velocity discontinuities.
