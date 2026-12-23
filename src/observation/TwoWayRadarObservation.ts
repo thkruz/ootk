@@ -21,7 +21,7 @@ import type { Kilometers, KilometersPerSecond, Seconds } from '../types/types';
 import { cKmPerSec } from '../utils/constants';
 import type { StationWeather } from './Atmosphere';
 import { RAE } from './RAE';
-import { solveSignalLeg } from './signalLeg';
+import { solveSignalLeg, signalOptions, type SignalOptions } from './signalLeg';
 
 export interface TwoWayRadarObservation {
   transmissionEpoch: EpochUTC;
@@ -31,6 +31,9 @@ export interface TwoWayRadarObservation {
   uplinkLightTime: Seconds;
   downlinkLightTime: Seconds;
   lightTime: Seconds;
+  /** Phase path divided by c for coherent Doppler when the ionosphere is modeled. */
+  carrierLightTime?: Seconds;
+  carrierFrequencyHz?: number;
   /** Half the round-trip path length in km. */
   range: Kilometers;
   /** Derivative of range with respect to reception time in km/s, positive for recession. */
@@ -46,14 +49,16 @@ export interface TwoWayRadarObservation {
  * Supply the station at reception, the target trajectory and the same station's
  * trajectory at earlier epochs. All states must use the same J2000 axes.
  * Callbacks may be queried out of order and must be smooth near emission.
- * Excludes hardware, relativistic and clock delays.
+ * Excludes hardware and clock delays.
  * Use the returned range and rate as radar observables. Combining the averaged
  * range with the arrival direction does not reconstruct the physical bounce state.
  *
  * Supply local station weather to include neutral-atmosphere radio delay.
  * With weather, range and Doppler include the atmosphere. Angles remain
  * geometric. Assumes a fixed ground station, constant weather and visible rays.
- * Without weather the model uses vacuum propagation.
+ * Includes Earth Shapiro delay by default. Supply { shapiro: false } for
+ * flat-space light time. With ionospheric coefficients, range uses group
+ * delay and Doppler uses carrier phase at the specified frequency.
  *
  * @example
  * const echo = twoWayRadarObservation(stationAt(reception), (t) => orbit.interpolate(t), stationAt);
@@ -61,17 +66,19 @@ export interface TwoWayRadarObservation {
  */
 export function twoWayRadarObservation(
   receiver: J2000, targetAt: (epoch: EpochUTC) => J2000 | null, stationAt: (epoch: EpochUTC) => J2000 | null,
-  weather?: StationWeather,
+  input: StationWeather | SignalOptions = {},
 ): TwoWayRadarObservation {
-  const down = solveSignalLeg(receiver, targetAt, receiver.epoch, 0 as Seconds, weather);
+  const options = signalOptions(input);
+  const down = solveSignalLeg(receiver, targetAt, receiver.epoch, 0 as Seconds, options);
   // The bounce is the uplink reception. Use its physical velocity, not its
   // apparent velocity, and retain both delays relative to the same clock.
-  const up = solveSignalLeg(down.emitter, stationAt, receiver.epoch, down.lightTime, weather, true);
+  const up = solveSignalLeg(down.emitter, stationAt, receiver.epoch, down.lightTime, options, true);
   const lightTime = (up.lightTime + down.lightTime) as Seconds;
   const range = (0.5 * cKmPerSec * lightTime) as Kilometers;
-  // dt_bounce / dt_receive equals the downlink frequency ratio. Chain the
+  // dt_bounce / dt_receive equals the downlink emission time derivative. Chain the
   // uplink rate through it without subtracting two near-unity frequencies.
-  const rangeRate = (0.5 * (down.rangeRate + down.dopplerFactor * up.rangeRate)) as KilometersPerSecond;
+  const rangeRate = (0.5 * (down.rangeRate + down.emissionRate * up.rangeRate)) as KilometersPerSecond;
+  const carrierRate = down.carrierRate + down.emissionRate * up.carrierRate;
   const pointing = RAE.fromStateVector(down.apparentState, receiver, true);
 
   return {
@@ -81,7 +88,11 @@ export function twoWayRadarObservation(
     uplinkLightTime: up.lightTime,
     downlinkLightTime: down.lightTime,
     lightTime, range, rangeRate,
-    dopplerFactor: 1 - 2 * rangeRate / cKmPerSec,
+    dopplerFactor: 1 - carrierRate / cKmPerSec,
+    ...(options.ionosphere && {
+      carrierLightTime: (down.carrierLightTime + up.carrierLightTime) as Seconds,
+      carrierFrequencyHz: options.ionosphere.frequencyHz,
+    }),
     rae: new RAE(receiver.epoch, range, pointing.azRad, pointing.elRad, rangeRate, pointing.azRateRad, pointing.elRateRad),
   };
 }

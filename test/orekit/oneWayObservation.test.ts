@@ -14,12 +14,15 @@ const state = (t: EpochUTC, p: Triple, v: Triple) => new J2000(t,
 const c = 299792.458;
 const receiver = state(epoch, [6378.137, 0, 0], [0, 6378.137 * 7.292115e-5, 0]);
 
+// Orekit fixtures and analytic controls here use flat-space light time.
+const flat = { shapiro: false };
+
 describe('One-way reception', () => {
   it('matches Orekit signal delays and independently differenced rates on circular and eccentric orbits', () => {
     expect(signal).toHaveLength(6);
     for (const [[meters, mps], p, v] of signal) {
       const source = new RungeKutta89Propagator(state(epoch, p, v), new ForceModel().setGravity(398600.4418));
-      const obs = oneWayObservation(receiver, (t) => source.propagate(t));
+      const obs = oneWayObservation(receiver, (t) => source.propagate(t), flat);
 
       expect(Math.abs(obs.range * 1000 - meters)).toBeLessThan(1e-6);
       expect(Math.abs(obs.lightTime * c * 1000 - meters)).toBeLessThan(1e-6);
@@ -41,7 +44,7 @@ describe('One-way reception', () => {
     const moving = state(epoch, [6378, 0, 0], [0.25, 0, 0]);
 
     for (const speed of [-8, 8]) {
-      const obs = oneWayObservation(moving, (t) => state(t, [37000 + speed * t.difference(epoch), 0, 0], [speed, 0, 0]));
+      const obs = oneWayObservation(moving, (t) => state(t, [37000 + speed * t.difference(epoch), 0, 0], [speed, 0, 0]), flat);
       const delay = (37000 - 6378) / (c + speed);
       const ratio = (c + 0.25) / (c + speed);
 

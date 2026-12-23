@@ -21,6 +21,9 @@ const station = (t: EpochUTC) => {
   return state(t, [x, y, 0], [-omega * y, omega * x, 0]);
 };
 
+// Orekit fixtures and analytic controls here use flat-space light time.
+const flat = { shapiro: false };
+
 describe('Two-way radar reception', () => {
   it('matches both Orekit delays and the derivative of half the path length', () => {
     expect(radar).toHaveLength(6);
@@ -28,9 +31,9 @@ describe('Two-way radar reception', () => {
       const model = () => new RungeKutta89Propagator(state(epoch, p, v), new ForceModel().setGravity(398600.4418));
       const source = model();
       const receiver = station(epoch);
-      const echo = twoWayRadarObservation(receiver, (t) => source.propagate(t), station);
+      const echo = twoWayRadarObservation(receiver, (t) => source.propagate(t), station, flat);
       const control = model();
-      const ray = oneWayObservation(receiver, (t) => control.propagate(t));
+      const ray = oneWayObservation(receiver, (t) => control.propagate(t), flat);
 
       expect(Math.abs(echo.uplinkLightTime - up)).toBeLessThan(5e-15);
       expect(Math.abs(echo.downlinkLightTime - down)).toBeLessThan(5e-15);
@@ -53,7 +56,7 @@ describe('Two-way radar reception', () => {
   it.each([-9.5, 0, 9.5])('matches the analytic radial echo at %i km/s', (speed) => {
     const fixed = (t: EpochUTC) => state(t, [6378, 0, 0], [0, 0, 0]);
     const target = (t: EpochUTC) => state(t, [37000 + speed * t.difference(epoch), 0, 0], [speed, 0, 0]);
-    const echo = twoWayRadarObservation(fixed(epoch), target, fixed);
+    const echo = twoWayRadarObservation(fixed(epoch), target, fixed, flat);
 
     expect(echo.range).toBeCloseTo((37000 - 6378) / (1 + speed / c), 9);
     expect(echo.rangeRate).toBeCloseTo(speed / (1 + speed / c), 11);

@@ -32,3 +32,7 @@ export { RAE } from './RAE';
 export { oneWayObservation, type OneWayObservation } from './OneWayObservation';
 export { twoWayRadarObservation, type TwoWayRadarObservation } from './TwoWayRadarObservation';
 export { opticalRefraction, troposphericDelay, type StationWeather } from './Atmosphere';
+export { countDoppler, type CountDoppler } from './CountDoppler';
+export { earthShapiroDelay } from './Shapiro';
+export { klobucharDelay, type KlobucharModel, type IonosphericDelay } from './Ionosphere';
+export type { SignalOptions } from './signalLeg';

@@ -9,6 +9,9 @@ const { atmosphere }: { atmosphere: [Radians, number[], number[]][] } =
   JSON.parse(readFileSync(new URL('./vectors.json', import.meta.url), 'utf8'));
 const weather = { pressurePa: 101325, temperatureK: 293.15, waterVaporPressurePa: 1200 };
 
+// Orekit fixtures and analytic controls here use flat-space light time.
+const flat = { shapiro: false };
+
 describe('Neutral atmosphere', () => {
   it('matches Orekit optical refraction and mapped dry and wet zenith delays', () => {
     expect(atmosphere).toHaveLength(24);
@@ -50,8 +53,8 @@ describe('Neutral atmosphere', () => {
 
       return state(t, [6395.589406437283 - 2.4 * seconds, 999.8476951563912 + 5.1 * seconds, 1.8 * seconds], [-2.4, 5.1, 1.8]);
     };
-    const ray = oneWayObservation(station(epoch), target, weather);
-    const echo = twoWayRadarObservation(station(epoch), target, station, weather);
+    const ray = oneWayObservation(station(epoch), target, { ...flat, weather });
+    const echo = twoWayRadarObservation(station(epoch), target, station, { ...flat, weather });
 
     // Independent moving-site solution with Orekit mapping factors and a
     // five-point derivative of the delayed path at 20 ms reception intervals.
@@ -63,6 +66,6 @@ describe('Neutral atmosphere', () => {
     expect(ray.radec.range).toBe(ray.range);
     expect(echo.downlinkLightTime).toBe(ray.lightTime);
     expect(echo.dopplerFactor).toBeCloseTo(1 - 2 * echo.rangeRate / 299792.458, 14);
-    expect(ray.range - oneWayObservation(station(epoch), target).range).toBeCloseTo(0.0578816544, 9);
+    expect(ray.range - oneWayObservation(station(epoch), target, flat).range).toBeCloseTo(0.0578816544, 9);
   });
 });

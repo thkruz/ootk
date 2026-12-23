@@ -18,14 +18,17 @@
 import { J2000 } from '../coordinate/J2000';
 import type { EpochUTC } from '../time/EpochUTC';
 import type { Kilometers, KilometersPerSecond, Seconds } from '../types/types';
-import { solveSignalLeg } from './signalLeg';
+import { solveSignalLeg, signalOptions, type SignalOptions } from './signalLeg';
 import type { StationWeather } from './Atmosphere';
 import { RAE } from './RAE';
 import { RadecTopocentric } from './RadecTopocentric';
 
 export interface OneWayObservation {
-  /** Seconds of vacuum travel time. More precise than subtracting absolute timestamps. */
+  /** Seconds of group travel time. More precise than subtracting absolute timestamps. */
   lightTime: Seconds;
+  /** Phase path divided by c for coherent Doppler when the ionosphere is modeled. */
+  carrierLightTime?: Seconds;
+  carrierFrequencyHz?: number;
   emissionEpoch: EpochUTC;
   /** Emitter position at transmission and its derivative with respect to reception time. */
   apparentState: J2000;
@@ -42,7 +45,7 @@ export interface OneWayObservation {
  * Predict a one-way downlink at the receiver's epoch in a common J2000 frame.
  * The trajectory must cover reception and transmission and be smooth near emission.
  * Use a dedicated propagator if evaluating the trajectory changes its cached state.
- * No aberration, transponder delay or relativistic corrections are applied.
+ * No aberration, clock or transponder corrections are applied.
  * The returned angles and rates refer to reception. Local angular rates use the
  * instantaneous site axes and include site translation, but no local axis drift
  * from changes in the receiver's geodetic latitude or longitude.
@@ -50,7 +53,9 @@ export interface OneWayObservation {
  * Supply local station weather to include neutral-atmosphere radio delay.
  * With weather, range and Doppler include the atmosphere. Angles remain
  * geometric. Assumes a fixed ground station, constant weather and visible rays.
- * Without weather the model uses vacuum propagation.
+ * Includes Earth Shapiro delay by default. Supply { shapiro: false } for
+ * flat-space light time. With ionospheric coefficients, range uses group
+ * delay and Doppler uses carrier phase at the specified frequency.
  *
  * @example
  * const downlink = oneWayObservation(site, (t) => ephemeris.interpolate(t));
@@ -59,14 +64,15 @@ export interface OneWayObservation {
  */
 export function oneWayObservation(
   receiver: J2000, emitterAt: (epoch: EpochUTC) => J2000 | null,
-  weather?: StationWeather,
+  input: StationWeather | SignalOptions = {},
 ): OneWayObservation {
-  const { emitter, apparentState, lightTime, range, rangeRate, dopplerFactor } =
-    solveSignalLeg(receiver, emitterAt, receiver.epoch, 0 as Seconds, weather);
+  const options = signalOptions(input);
+  const { emitter, apparentState, lightTime, range, rangeRate, dopplerFactor, carrierLightTime } =
+    solveSignalLeg(receiver, emitterAt, receiver.epoch, 0 as Seconds, options);
   const rae = RAE.fromStateVector(apparentState, receiver, true);
   const radec = RadecTopocentric.fromStateVector(apparentState, receiver);
 
-  if (weather) {
+  if (options.weather || options.ionosphere || options.shapiro !== false) {
     rae.rng = range;
     radec.range = range;
     rae.rngRate = rangeRate;
@@ -75,6 +81,7 @@ export function oneWayObservation(
 
   return {
     lightTime, emissionEpoch: emitter.epoch, apparentState, range, rangeRate, dopplerFactor,
+    ...(options.ionosphere && { carrierLightTime, carrierFrequencyHz: options.ionosphere.frequencyHz }),
     rae, radec,
   };
 }

@@ -23,33 +23,78 @@ import { cKmPerSec } from '../utils/constants';
 import { Vector3D } from '../operations/Vector3D';
 import { StationWeather, troposphericDelay } from './Atmosphere';
 import { RAE } from './RAE';
+import { earthShapiroDelay } from './Shapiro';
+import { klobucharDelay, type KlobucharModel } from './Ionosphere';
 
-// The target and site positions belong to different events. Project them
-// in the local axes at the station event, using the same inertial basis.
+/** Ground station inputs for radio links. Earth gravity is included by default. */
+export interface SignalOptions {
+  /** Set false for comparisons with a purely geometric reference. */
+  shapiro?: boolean;
+  weather?: StationWeather;
+  /** Supply decoded GPS coefficients and a common carrier frequency for the link. */
+  ionosphere?: Omit<KlobucharModel, 'mode'>;
+}
+
+export function signalOptions(input: SignalOptions | StationWeather): SignalOptions {
+  return 'pressurePa' in input ? { weather: input } : input;
+}
+
+// Project both positions in the local axes at the station event. The two
+// velocities refer to their physical events before light-time differentiation.
 function pathCorrection(
-  receiver: J2000, emitter: J2000, weather: StationWeather, uplink: boolean,
+  receiver: J2000, emitter: J2000, options: SignalOptions, uplink: boolean,
 ) {
+  const { weather, ionosphere } = options;
+  const gravity = options.shapiro === false ? null : earthShapiroDelay(receiver, emitter);
+  const path = {
+    length: gravity?.length ?? 0,
+    rate: gravity?.rate ?? 0,
+    emitterRate: gravity?.emitterRate ?? 0,
+    ionLength: 0, ionRate: 0, ionEmitterRate: 0,
+  };
+
+  if (!weather && !ionosphere) {
+    return path;
+  }
   const site = uplink ? emitter : receiver;
   const target = uplink ? receiver : emitter;
   const local = RAE.fromStateVector(new J2000(site.epoch, target.position, target.velocity), site, true);
-  const { delayMeters, slopeMetersPerRadian } = troposphericDelay(local.elRad, weather);
   const fixed = new J2000(site.epoch, target.position, Vector3D.origin as Vector3D<KilometersPerSecond>);
-  const siteRate = RAE.fromStateVector(fixed, site, true).elRateRad!;
+  const siteOnly = RAE.fromStateVector(fixed, site, true);
+  const siteRate = siteOnly.elRateRad!;
   const both = local.elRateRad!;
 
-  // Hold the target fixed to isolate site translation and Earth rotation.
-  // The emitting endpoint is the site only on the uplink.
-  return {
-    length: delayMeters / 1000,
-    rate: slopeMetersPerRadian * both / 1000,
-    emitterRate: slopeMetersPerRadian * (uplink ? siteRate : both - siteRate) / 1000,
-  };
+  if (weather) {
+    const { delayMeters, slopeMetersPerRadian } = troposphericDelay(local.elRad, weather);
+
+    path.length += delayMeters / 1000;
+    path.rate += slopeMetersPerRadian * both / 1000;
+    path.emitterRate += slopeMetersPerRadian * (uplink ? siteRate : both - siteRate) / 1000;
+  }
+  if (ionosphere) {
+    const geo = site.toITRF().toGeodetic();
+    const ion = klobucharDelay(site.epoch, geo.lat, geo.lon, local.elRad, local.azRad, { ...ionosphere, mode: 'group' });
+    const angular = (pointing: RAE) => ion.elevationMetersPerRadian * pointing.elRateRad! +
+      ion.azimuthMetersPerRadian * pointing.azRateRad!;
+    // The explicit GPS-time derivative belongs to the ground event only.
+    const siteTerm = ion.timeMetersPerSecond + angular(siteOnly);
+    const total = ion.timeMetersPerSecond + angular(local);
+
+    path.ionLength = ion.delayMeters / 1000;
+    path.ionRate = total / 1000;
+    path.ionEmitterRate = (uplink ? siteTerm : total - siteTerm) / 1000;
+    path.length += path.ionLength;
+    path.rate += path.ionRate;
+    path.emitterRate += path.ionEmitterRate;
+  }
+
+  return path;
 }
 
 /** Internal propagation leg. Anchor both radar legs to the final reception epoch. */
 export function solveSignalLeg(
   receiver: J2000, emitterAt: (epoch: EpochUTC) => J2000 | null,
-  reception = receiver.epoch, offset = 0 as Seconds, weather?: StationWeather, uplink = false,
+  reception = receiver.epoch, offset = 0 as Seconds, options: SignalOptions = {}, uplink = false,
 ) {
   let delay = 0;
   let previous: J2000 | undefined;
@@ -67,8 +112,8 @@ export function solveSignalLeg(
     const residual = reception.difference(emissionEpoch) - offset - delay;
     const position = sample.position.add(sample.velocity.scale(residual as Kilometers));
     const delta = position.subtract(receiver.position);
-    const correction = weather ? pathCorrection(receiver, new J2000(emissionEpoch, position, sample.velocity), weather, uplink) : null;
-    const range = (delta.magnitude() + (correction?.length ?? 0)) as Kilometers;
+    const correction = pathCorrection(receiver, new J2000(emissionEpoch, position, sample.velocity), options, uplink);
+    const range = (delta.magnitude() + correction.length) as Kilometers;
     const next = range / cKmPerSec;
 
     if (!(range > 0 && Number.isFinite(range) && sample.velocity.magnitude() < cKmPerSec &&
@@ -85,20 +130,25 @@ export function solveSignalLeg(
 
         velocity = velocity.add(velocity.subtract(previous.velocity).scale(residual / dt as KilometersPerSecond));
       }
-      // R = |x_e(t - R/c) - x_r(t)| + atmospheric delay in km. Differentiate with respect to t,
+      // R = |x_e(t - R/c) - x_r(t)| + excess path in km. Differentiate with respect to t,
       // including the change of emission time as reception advances.
       const u = delta.normalize();
       const emitter = new J2000(emissionEpoch, position, velocity);
-      const path = weather ? pathCorrection(receiver, emitter, weather, uplink) : null;
-      const simultaneousRate = u.dot(velocity.subtract(receiver.velocity)) + (path?.rate ?? 0);
-      const emitterRate = u.dot(velocity) + (path?.emitterRate ?? 0);
+      const path = velocity === sample.velocity ? correction : pathCorrection(receiver, emitter, options, uplink);
+      const simultaneousRate = u.dot(velocity.subtract(receiver.velocity)) + path.rate;
+      const emitterRate = u.dot(velocity) + path.emitterRate;
       const rangeRate = simultaneousRate / (1 + emitterRate / cKmPerSec);
-      const dopplerFactor = 1 - rangeRate / cKmPerSec;
-      const apparentState = new J2000(receiver.epoch, position, velocity.scale(dopplerFactor as KilometersPerSecond));
+      const emissionRate = 1 - rangeRate / cKmPerSec;
+      // Code and phase follow the same events. The ionosphere delays the
+      // envelope but advances the carrier by the same first-order amount.
+      const carrierLightTime = (next - 2 * path.ionLength / cKmPerSec) as Seconds;
+      const carrierRate = rangeRate - 2 * (path.ionRate - path.ionEmitterRate * rangeRate / cKmPerSec);
+      const dopplerFactor = 1 - carrierRate / cKmPerSec;
+      const apparentState = new J2000(receiver.epoch, position, velocity.scale(emissionRate as KilometersPerSecond));
 
       return {
         lightTime: next as Seconds, emitter, apparentState, range,
-        rangeRate: rangeRate as KilometersPerSecond, dopplerFactor,
+        rangeRate: rangeRate as KilometersPerSecond, dopplerFactor, emissionRate, carrierLightTime, carrierRate,
       };
     }
     if (reception.roll(-(offset + next) as Seconds).posix !== emissionEpoch.posix) {
