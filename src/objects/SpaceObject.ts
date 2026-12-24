@@ -17,6 +17,7 @@
 
 import type { ClassicalElements } from '../coordinate/ClassicalElements';
 import type { ITRF } from '../coordinate/ITRF';
+import type { EarthOrientationOptions } from '../coordinate/iers2010';
 import type { J2000 } from '../coordinate/J2000';
 import {
   Degrees,
@@ -228,7 +229,7 @@ export abstract class SpaceObject extends BaseObject {
    * @param date - The time to calculate for (defaults to now)
    * @returns ITRF state vector with position and velocity
    */
-  abstract toITRF(date?: Date): ITRF;
+  abstract toITRF(date?: Date, options?: EarthOrientationOptions): ITRF;
 
   /**
    * Returns classical orbital elements at the given time.

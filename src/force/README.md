@@ -73,6 +73,28 @@ Includes diurnal density variation with configurable:
 - Cosine exponent for day/night transition modeling
 - Atmospheric bulge lag (30° behind subsolar point)
 
+#### Daily observed solar flux
+
+Pass a snapshot of daily observed F10.7 measurements in SFU as the fifth argument to
+`setAtmosphericDrag` or `new AtmosphericDrag`. Each evaluation uses the measurement
+from two UTC calendar days earlier. This lag leaves a full day for publication.
+Include only observations available at forecast issue time. The model performs no network requests.
+
+```typescript
+const flux = {
+  observations: [{ date: '2002-12-30', f107: 113.8 }],
+  fallback: 150,
+};
+const model = new ForceModel().setAtmosphericDrag(500, 10, 2.2, 4, flux);
+```
+
+Every evaluation on 2003-01-01 UTC in this example uses 113.8 SFU. Missing dates,
+including dates beyond the supplied series, use the fixed fallback (150 SFU by default).
+Omit missing records and sentinel values. Duplicate dates and nonpositive or nonfinite
+observations are rejected. Passing a number still sets a fixed flux.
+Use `drag.solarFluxAt(epoch)` to inspect the selected value. The daily input changes
+at UTC midnight and does not model short-lived geomagnetic storms.
+
 ### Solar Radiation Pressure
 Accounts for shadow transitions using a lighting ratio, providing smooth acceleration changes during eclipse entry/exit rather than discontinuous on/off switching.
 

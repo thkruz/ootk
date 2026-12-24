@@ -32,6 +32,20 @@ function scenario(sma: number, ecc: number, incDeg: number, epochs: string[], la
 }
 
 describe('GoodingIOD mutation: accuracy and outputs', () => {
+  it.each([
+    [42_164, 0.001, 3.4],
+    [26_560, 0.1, 120],
+  ])('keeps all three ranges consistent on a 4.5 second arc at a = %i km', (a, e, i) => {
+    const { obs, truth, range } = scenario(a, e, i, ['2025-11-22T02:00:00.000Z', '2025-11-22T02:00:02.000Z', '2025-11-22T02:00:04.500Z']);
+    const iod = new GoodingIOD();
+    const state = iod.solve(obs[0], obs[1], obs[2], range(0) * 1.01 as Kilometers, range(2) * 0.99 as Kilometers);
+
+    // Range is weakly constrained by just 4.5 s of angles. A mixed iterate
+    // previously produced velocity errors above 1 km/s on both orbits.
+    expect(state.velocity.distance(truth[1].velocity)).toBeLessThan(5e-4);
+    expect(state.position.distance(truth[1].position)).toBeLessThan(0.1);
+  });
+
   const geo = scenario(42_164, 0.0001, 4.5, ['2025-11-22T02:00:00.000Z', '2025-11-22T02:05:00.000Z', '2025-11-22T02:10:00.000Z']);
 
   it('returns the state at the middle epoch and recovers it closely', () => {

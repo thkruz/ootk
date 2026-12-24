@@ -20,7 +20,7 @@ import { VerletBlendInterpolator } from '../interpolator/VerletBlendInterpolator
 import { EpochUTC } from '../time/EpochUTC';
 import { J2000 } from '../coordinate/J2000';
 import { Seconds } from '../types/types';
-import { PropagationError } from '../errors';
+import { PropagationError, ValidationError } from '../errors';
 import { GoldenSection } from './../optimize/GoldenSection';
 
 // Propagator base class.
@@ -61,16 +61,39 @@ export abstract class Propagator {
 
   /**
    * Generate a [VerletBlendInterpolator] containing ephemeris over the [start] to [stop]
-   * propagation period, sampled every [interval] seconds. The first sample is at [start] and
-   * the last is exactly at [stop] (the final step is shortened when the span is not a whole
-   * multiple of the interval).
+   * propagation period. Padding adds propagated samples outside the requested interval
+   * for interpolation near its boundaries. The original grid, including its exact stop,
+   * is preserved. The propagator finishes at the last padded epoch.
    * @param start Ephemeris start epoch.
    * @param stop Ephemeris stop epoch.
    * @param interval Sample spacing in seconds (default 60).
-   * @returns Interpolator whose window is [start, stop].
+   * @param options Optional sampling settings.
+   * @param options.paddingSamples Explicit extra samples per side. Zero disables automatic Kepler interpolation padding.
+   * @returns Interpolator whose window includes any padding.
    */
-  ephemeris(start: EpochUTC, stop: EpochUTC, interval = 60.0 as Seconds): VerletBlendInterpolator {
-    const output = Propagator.sampleEpochs_(start, stop, interval).map((epoch) => this.propagate(epoch));
+  ephemeris(
+    start: EpochUTC, stop: EpochUTC, interval = 60.0 as Seconds, options: { paddingSamples?: number } = {},
+  ): VerletBlendInterpolator {
+    const padding = options.paddingSamples ?? 0;
+
+    if (!Number.isSafeInteger(padding) || padding < 0) {
+      throw new ValidationError('paddingSamples must be a nonnegative integer', 'paddingSamples', padding);
+    }
+    if (padding && (!(interval > 0) || !Number.isFinite(interval) || stop.posix < start.posix)) {
+      throw new ValidationError('Padding requires a positive finite interval and an ordered window', 'interval', interval);
+    }
+
+    const output: J2000[] = [];
+
+    for (let k = padding; k > 0; k--) {
+      output.push(this.propagate(start.roll(-k * interval as Seconds)));
+    }
+    for (const epoch of Propagator.sampleEpochs_(start, stop, interval)) {
+      output.push(this.propagate(epoch));
+    }
+    for (let k = 1; k <= padding; k++) {
+      output.push(this.propagate(stop.roll(k * interval as Seconds)));
+    }
 
     return new VerletBlendInterpolator(output);
   }

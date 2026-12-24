@@ -29,7 +29,8 @@ import { J2000 } from './J2000';
 import { Vector3D } from '../operations/Vector3D';
 import { EpochUTC } from '../time/EpochUTC';
 import { earthGravityParam, MINUTES_PER_DAY, RAD2DEG, TAU } from '../utils/constants';
-import { clamp, matchHalfPlane, newtonNu } from '../utils/functions';
+import { ellipticMeanAnomaly } from '../utils/ellipticMeanAnomaly';
+import { newtonNu } from '../utils/functions';
 import { EquinoctialElements } from './EquinoctialElements';
 import { StateVector } from './StateVector';
 
@@ -92,7 +93,7 @@ export class ClassicalElements {
    * - Inclined, elliptical: RAAN, argument of perigee and true anomaly as usual.
    * - Inclined, circular (e below 1e-11): perigee is undefined, so `argPerigee` = 0 and `trueAnomaly` holds the
    *   argument of latitude u (angle from the ascending node to the position).
-   * - Equatorial, elliptical (sin i below 1e-11): the node is undefined, so `rightAscension` = 0 and `argPerigee`
+   * - Equatorial, elliptical (sin i at machine precision): the node is undefined, so `rightAscension` = 0 and `argPerigee`
    *   holds the true longitude of periapsis measured from +X (for i = 180 deg it is measured clockwise, because
    *   {@link toPositionVelocity} applies the rotX(-pi) mirror).
    * - Equatorial, circular: `rightAscension` = `argPerigee` = 0 and `trueAnomaly` holds the true longitude
@@ -113,22 +114,26 @@ export class ClassicalElements {
     const vel = state.velocity;
     // Vis-viva with the caller's mu (state.semimajorAxis always uses Earth's)
     const a = (1 / (2 / pos.magnitude() - vel.magnitude() ** 2 / mu)) as Kilometers;
-    const eVecA = pos.scale(vel.magnitude() ** 2 - mu / pos.magnitude() as KilometersPerSecond);
-    const eVecB = vel.scale(pos.dot(vel));
-    const eVec = eVecA.subtract(eVecB).scale(1 / mu);
-    const e = eVec.magnitude();
     const h = pos.cross(vel);
+    // Far along a hyperbola the two terms in the expanded eccentricity vector
+    // nearly cancel. Form the angular momentum first in that regime.
+    const eVec = a < 0
+      ? vel.cross(h).scale(1 / mu).subtract(pos.scale(1 / pos.magnitude()))
+      : pos.scale(vel.magnitude() ** 2 - mu / pos.magnitude() as KilometersPerSecond)
+        .subtract(vel.scale(pos.dot(vel))).scale(1 / mu);
+    const e = eVec.magnitude();
     const hMag = h.magnitude();
-    const i = Math.acos(clamp(h.z / hMag, -1.0, 1.0)) as Radians;
     const n = Vector3D.zAxis.cross(h);
     const nMag = n.magnitude();
+    // The transverse component retains tiny tilts even when h.z / |h| rounds to ±1.
+    const i = Math.atan2(nMag, h.z) as Radians;
     const isCircular = e < small;
     const wrap = (angle: number): Radians => (((angle % TAU) + TAU) % TAU) as Radians;
     let o: Radians;
     let w: Radians;
     let v: Radians;
 
-    if (nMag / hMag < small) {
+    if (nMag <= Number.EPSILON * hMag) {
       /*
        * Equatorial. toPositionVelocity maps the perifocal angle theta to inertial (cos theta, sin theta) for i = 0
        * and, through rotX(-pi), to (cos theta, -sin theta) for i = pi. Measure angles with the same handedness.
@@ -144,10 +149,7 @@ export class ClassicalElements {
         v = wrap(Math.atan2(ySign * pos.y, pos.x) - w);
       }
     } else {
-      o = Math.acos(clamp(n.x / nMag, -1.0, 1.0)) as Radians;
-      if (n.y < 0) {
-        o = TAU - o as Radians;
-      }
+      o = wrap(Math.atan2(n.y, n.x));
       if (isCircular) {
         // Argument of latitude u, measured from the ascending node in the direction of motion.
         w = 0 as Radians;
@@ -359,7 +361,11 @@ export class ClassicalElements {
     const h = this.eccentricity * Math.sin(this.argPerigee + I * this.rightAscension);
     const k = this.eccentricity * Math.cos(this.argPerigee + I * this.rightAscension);
     const meanAnomaly = newtonNu(this.eccentricity, this.trueAnomaly).m;
-    const lambda = (meanAnomaly + this.argPerigee + I * this.rightAscension) as Radians;
+    // A hyperbolic mean anomaly cannot absorb an extra turn. Use the same
+    // principal longitude of periapsis that the inverse recovers from h and k.
+    const lambda = (this.eccentricity > 1
+      ? meanAnomaly + Math.atan2(h, k)
+      : meanAnomaly + this.argPerigee + I * this.rightAscension) as Radians;
     const a = this.semimajorAxis;
     const p = Math.tan(0.5 * this.inclination) ** I * Math.sin(this.rightAscension);
     const q = Math.tan(0.5 * this.inclination) ** I * Math.cos(this.rightAscension);
@@ -376,13 +382,7 @@ export class ClassicalElements {
     const t = this.epoch;
     const n = this.meanMotion;
     const delta = propEpoch.difference(t);
-    const cosV = Math.cos(this.trueAnomaly);
-    let eaInit = Math.acos(clamp((this.eccentricity + cosV) / (1 + this.eccentricity * cosV), -1, 1));
-
-    eaInit = matchHalfPlane(eaInit, this.trueAnomaly);
-    let maInit = eaInit - this.eccentricity * Math.sin(eaInit);
-
-    maInit = matchHalfPlane(maInit, eaInit);
+    const maInit = ellipticMeanAnomaly(this.trueAnomaly, this.eccentricity);
     const maFinal = (maInit + n * delta) % TAU;
     // Newton-Raphson on Kepler's equation. (Fixed-point iteration E = M + e sin E, capped at
     // 32 steps, stopped hundreds of km short near perigee for e > ~0.7.)
@@ -397,10 +397,8 @@ export class ClassicalElements {
         break;
       }
     }
-    const cosEaFinal = Math.cos(eaFinal);
-    let vFinal = Math.acos(clamp((cosEaFinal - this.eccentricity) / (1 - this.eccentricity * cosEaFinal), -1, 1));
-
-    vFinal = matchHalfPlane(vFinal, eaFinal);
+    const v = Math.atan2(Math.sqrt((1 - ecc) * (1 + ecc)) * Math.sin(eaFinal), Math.cos(eaFinal) - ecc);
+    const vFinal = v < 0 ? v + TAU : v;
 
     return new ClassicalElements({
       epoch: propEpoch,

@@ -23,8 +23,8 @@
 
 import { ValidationError } from '../errors';
 import { Seconds } from '../types/types';
-import { DEG2RAD, MS_PER_DAY, RAD2DEG, secondsPerWeek, TAU } from '../utils/constants';
-import { evalPoly } from '../utils/functions';
+import { DEG2RAD, MS_PER_DAY, RAD2DEG, secondsPerWeek } from '../utils/constants';
+import { gmstFromUnixSeconds } from '../sgp4/siderealTime';
 import { DataHandler } from './../data/DataHandler';
 import { Epoch } from './Epoch';
 import { EpochGPS } from './EpochGPS';
@@ -207,8 +207,16 @@ export class EpochUTC extends Epoch {
     return this.toMjd() - 29999.5;
   }
 
+  private taiMinusUtc_(): number {
+    // Offsets change on whole seconds. Converting the fractional epoch directly
+    // to a Julian date can round the final 20 microseconds up to midnight.
+    const wholeSecond = new EpochUTC(Math.floor(this.posix) as Seconds);
+
+    return DataHandler.getInstance().getLeapSeconds(wholeSecond.toJulianDate());
+  }
+
   toTAI(): EpochTAI {
-    const ls = DataHandler.getInstance().getLeapSeconds(this.toJulianDate());
+    const ls = this.taiMinusUtc_();
 
     return new EpochTAI(this.posix + ls as Seconds);
   }
@@ -228,7 +236,7 @@ export class EpochUTC extends Epoch {
 
   toGPS(): EpochGPS {
     const referenceTime = EpochGPS.getReference();
-    const ls = DataHandler.getInstance().getLeapSeconds(this.toJulianDate());
+    const ls = this.taiMinusUtc_();
     const delta = this.roll(ls - EpochGPS.offset as Seconds).difference(referenceTime);
     const week = delta / secondsPerWeek;
     const weekFloor = Math.floor(week);
@@ -237,28 +245,19 @@ export class EpochUTC extends Epoch {
     return new EpochGPS(weekFloor, seconds);
   }
 
-  gmstAngle(): number {
-    const t = this.toJulianCenturies();
-    const seconds = evalPoly(t, EpochUTC.gmstPoly_);
-    let result = ((seconds / 240) * DEG2RAD) % TAU;
-
-    if (result < 0) {
-      result += TAU;
+  /** IAU 1982 sidereal angle, using the supplied UT1 minus UTC in seconds. */
+  gmstAngle(dut1Seconds = 0): number {
+    if (!Number.isFinite(dut1Seconds)) {
+      throw new ValidationError('UT1 minus UTC must be finite', 'dut1Seconds', dut1Seconds);
     }
 
-    return result;
+    return gmstFromUnixSeconds(this.posix, dut1Seconds);
   }
 
-  gmstAngleDegrees(): number {
-    return this.gmstAngle() * RAD2DEG;
+  /** GMST in degrees, with the same UT1 minus UTC input as gmstAngle. */
+  gmstAngleDegrees(dut1Seconds = 0): number {
+    return this.gmstAngle(dut1Seconds) * RAD2DEG;
   }
-
-  private static readonly gmstPoly_: Float64Array = new Float64Array([
-    -6.2e-6,
-    0.093104,
-    876600 * 3600 + 8640184.812866,
-    67310.54841,
-  ]);
 
   private static readonly dayOfYearLookup_: number[][] = [
     [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334],

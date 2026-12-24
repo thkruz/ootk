@@ -26,6 +26,7 @@ import { Vector } from '../operations/Vector';
 import { Vector3D } from '../operations/Vector3D';
 import { concat } from '../utils/functions';
 import { Observation } from '../observation/Observation';
+import { fitObservations } from './fitObservations';
 import { PropagatorPairs } from '../observation/PropagatorPairs';
 import { KeplerPropagator } from '../propagator/KeplerPropagator';
 import { Propagator } from '../propagator/Propagator';
@@ -54,8 +55,8 @@ export class LevenbergMarquardtOD {
    * @param observations List of observations.
    * @param apriori_ Apriori state estimate.
    * @param forceModel_ Spacecraft force model.
-   * @param posStep_ Position step size.
-   * @param velStep_ Velocity step size.
+   * @param posStep_ Full centered position difference in km (default 0.02).
+   * @param velStep_ Full centered velocity difference in km/s (default 2e-6).
    * @param fastDerivatives_ Use fast derivatives.
    * @returns [LevenbergMarquardtOD] object.
    */
@@ -63,8 +64,8 @@ export class LevenbergMarquardtOD {
     observations: Observation[],
     private readonly apriori_: J2000,
     private readonly forceModel_?: ForceModel,
-    private readonly posStep_: number = 1e-5,
-    private readonly velStep_: number = 1e-5,
+    private readonly posStep_: number = 0.02,
+    private readonly velStep_: number = 2e-6,
     private readonly fastDerivatives_: boolean = false,
   ) {
     this.observations_ = [...observations].sort((a, b) => a.epoch.posix - b.epoch.posix);
@@ -94,26 +95,12 @@ export class LevenbergMarquardtOD {
     return concat(state.position.toArray(), state.velocity.toArray());
   }
 
-  private setPropagatorPairs_(x0: Float64Array): void {
-    const pl = this.buildPropagator_(x0, this.fastDerivatives_);
-
-    for (let i = 0; i < 6; i++) {
-      const step = this.propPairs_.step(i);
-      const xh = x0.slice();
-
-      xh[i] += step;
-      const ph = this.buildPropagator_(xh, this.fastDerivatives_);
-
-      this.propPairs_.set(i, ph, pl);
-    }
-  }
-
-  private computeRMS(x: Float64Array): number {
+  private computeRMS(x: Float64Array, observations: Observation[]): number {
     const propagator = this.buildPropagator_(x, false);
     let rmsTotal = 0.0;
     let measCount = 0;
 
-    for (const ob of this.observations_) {
+    for (const ob of observations) {
       const noise = ob.noise;
       const bMat = ob.residual(propagator);
 
@@ -124,16 +111,16 @@ export class LevenbergMarquardtOD {
     return Math.sqrt(rmsTotal / measCount);
   }
 
-  private computeLinearSystem(x: Float64Array): { atwa: Matrix; atwb: Matrix; rms: number; measCount: number } {
+  private computeLinearSystem(x: Float64Array, observations: Observation[]): { atwa: Matrix; atwb: Matrix; rms: number; measCount: number } {
     const propagator = this.buildPropagator_(x, false);
 
-    this.setPropagatorPairs_(x);
+    this.propPairs_.setCentered(x, (state) => this.buildPropagator_(state, this.fastDerivatives_));
     let atwaMat = Matrix.zero(6, 6);
     let atwbMat = Matrix.zero(6, 1);
     let rmsTotal = 0.0;
     let measCount = 0;
 
-    for (const ob of this.observations_) {
+    for (const ob of observations) {
       const noise = ob.noise;
       const aMat = ob.jacobian(this.propPairs_);
       const aMatTN = aMat.transpose().multiply(noise);
@@ -184,9 +171,10 @@ export class LevenbergMarquardtOD {
    * the damping factor exceeded 1e10 without finding a step that lowers the RMS.
    * @param root0 Options.
    * @param root0.maxIterations Maximum number of accepted steps.
-   * @param root0.epsilon Convergence tolerance on the weighted RMS (see above), default 1e-6.
+   * @param root0.epsilon Convergence tolerance on the weighted RMS (see above), default 1e-8 absolute and 1e-12 for improvement.
    * @param root0.lambdaInit Initial damping factor.
    * @param root0.lambdaFactor Factor to increase/decrease lambda.
+   * @param root0.outlierSigma Check one isolated weighted residual above this norm (default 6, Infinity disables).
    * @param root0.printIter Print iterations to console.
    * @returns [LevenbergMarquardtResult] object.
    * @throws {SingularMatrixError} If J^T W J is singular (the observations do not determine the
@@ -194,24 +182,38 @@ export class LevenbergMarquardtOD {
    */
   solve({
     maxIterations = 50,
-    epsilon = 1e-6,
+    epsilon,
     lambdaInit = 0.01,
     lambdaFactor = 10.0,
+    outlierSigma = 6,
     printIter = false,
   }: {
     maxIterations?: number;
     epsilon?: number;
     lambdaInit?: number;
     lambdaFactor?: number;
+    outlierSigma?: number;
     printIter?: boolean;
   } = {}): LevenbergMarquardtResult {
+    return fitObservations(
+      this.observations_, outlierSigma,
+      (observations) => this.solveTrack_(observations, maxIterations, epsilon, lambdaInit, lambdaFactor, printIter),
+      (state) => new RungeKutta89Propagator(state, this.forceModel_),
+    );
+  }
+
+  // Keep the original solve epoch even when the first observation is excluded.
+  private solveTrack_(
+    observations: Observation[], maxIterations: number, epsilon: number | undefined,
+    lambdaInit: number, lambdaFactor: number, printIter: boolean,
+  ): LevenbergMarquardtResult {
     let xNom = LevenbergMarquardtOD.stateToX0_(this.nominal_);
     let lambda = lambdaInit;
     let iter = 0;
     let converged = false;
 
     // Initial system calculation
-    let sys = this.computeLinearSystem(xNom);
+    let sys = this.computeLinearSystem(xNom, observations);
     let currentRms = sys.rms;
 
     if (printIter) {
@@ -228,7 +230,7 @@ export class LevenbergMarquardtOD {
       );
       const predictedRms = Math.sqrt(Math.max(0, currentRms * currentRms - predictedMsReduction));
 
-      if (currentRms < epsilon || currentRms - predictedRms <= epsilon * Math.max(currentRms, 1)) {
+      if (currentRms < (epsilon ?? 1e-8) || currentRms - predictedRms <= (epsilon ?? 1e-12) * Math.max(currentRms, 1)) {
         converged = true;
         break;
       }
@@ -265,7 +267,7 @@ export class LevenbergMarquardtOD {
         }
 
         // Check cost of trial state
-        const trialRms = this.computeRMS(xTrial);
+        const trialRms = this.computeRMS(xTrial, observations);
 
         if (trialRms < currentRms) {
           // Accept step
@@ -274,7 +276,7 @@ export class LevenbergMarquardtOD {
           stepAccepted = true;
 
           // Recompute system for next iteration (sys.rms equals trialRms)
-          sys = this.computeLinearSystem(xNom);
+          sys = this.computeLinearSystem(xNom, observations);
           currentRms = sys.rms;
 
           if (printIter) {
@@ -306,6 +308,7 @@ export class LevenbergMarquardtOD {
       currentRms,
       iter,
       converged,
+      this.nominal_,
     );
   }
 }

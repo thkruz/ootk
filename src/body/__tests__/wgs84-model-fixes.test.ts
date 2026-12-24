@@ -9,9 +9,12 @@ import {
   Antenna,
   Decibels,
   DEG2RAD,
+  Earth,
   EpochUTC,
   Hertz,
+  ITRF,
   Kilometers,
+  KilometersPerSecond,
   RepeatGroundTrack,
   secondsPerDay,
   Sun,
@@ -25,12 +28,35 @@ import {
 
 const km = (x: number, y: number, z: number) => new Vector3D(x as Kilometers, y as Kilometers, z as Kilometers);
 
+describe('WGS84 geometry and gravity reference radii', () => {
+  const epoch = EpochUTC.fromDateTime(new Date('2024-01-01T00:00:00Z'));
+  const a = 6378.137;
+  const b = a * (1 - 1 / 298.257223563);
+
+  it.each([[a, 0], [0, -b], [a / Math.sqrt(2), b / Math.sqrt(2)]])(
+    'measures radial height along the ray through (%s, 0, %s) km', (x, z) => {
+      const scale = 1 + 400 / Math.hypot(x, z);
+      const state = new ITRF(epoch, km(x * scale, 0, z * scale), Vector3D.origin as Vector3D<KilometersPerSecond>);
+
+      expect(Math.abs(state.height - 400)).toBeLessThan(1e-6);
+      expect(Math.abs(state.alt - 400)).toBeLessThan(1e-6);
+    },
+  );
+
+  it('uses the WGS84 equator for apparent diameter while retaining the dynamics radius', () => {
+    const angle = Earth.diameter(km(7000, 0, 0));
+
+    expect(Math.abs(7000 * Math.sin(angle / 2) - a)).toBeLessThan(1e-6);
+    expect(Earth.radiusEquator).toBe(6378.1363);
+  });
+});
+
 describe('SunBody shadow against the WGS84 ellipsoid', () => {
   const epoch = EpochUTC.fromDateTime(new Date('2026-03-20T12:00:00Z'));
   const zScale = WGS84_A / WGS84_B;
 
   beforeEach(() => {
-    // Sun along +x so the shadow axis is -x and the polar (z) offset is the cylinder offset.
+    // Sun along +x so the shadow axis is -x and the polar (z) offset is the distance from the shadow axis.
     vi.spyOn(Sun, 'eciApparent').mockReturnValue(km(1.496e8, 0, 0));
   });
 
@@ -38,25 +64,26 @@ describe('SunBody shadow against the WGS84 ellipsoid', () => {
     vi.restoreAllMocks();
   });
 
-  // Penumbra edge at x = -3000 in scaled space.
-  const penVert = WGS84_A + Math.tan(SunBody.PENUMBRA_ANGLE) * -3000;
+  // Common external tangent of the scaled Earth and Sun at x = -3000 km.
+  const angle = Math.asin((SunBody.RADIUS - WGS84_A) / 1.496e8);
+  const umbraRadius = (WGS84_A - 3000 * Math.sin(angle)) / Math.cos(angle);
 
   it('reports a polar-orbit satellite outside the shadow when the spherical model (radius a) would put it inside', () => {
-    const z = penVert / zScale + 5;
+    const z = umbraRadius / zScale + 5;
 
-    expect(z).toBeLessThan(penVert);
+    expect(z).toBeLessThan(umbraRadius);
     expect(Sun.shadow(epoch, km(-3000, 0, z))).toBe(false);
   });
 
   it('reports a polar-orbit satellite just inside the ellipsoidal shadow as in shadow', () => {
-    const z = penVert / zScale - 5;
+    const z = umbraRadius / zScale - 5;
 
     expect(Sun.shadow(epoch, km(-3000, 0, z))).toBe(true);
   });
 
   it('is unchanged on the equator where the scale does not apply', () => {
-    expect(Sun.shadow(epoch, km(-3000, penVert - 5, 0))).toBe(true);
-    expect(Sun.shadow(epoch, km(-3000, penVert + 5, 0))).toBe(false);
+    expect(Sun.shadow(epoch, km(-3000, umbraRadius - 5, 0))).toBe(true);
+    expect(Sun.shadow(epoch, km(-3000, umbraRadius + 5, 0))).toBe(false);
   });
 
   it('is false on the day side', () => {

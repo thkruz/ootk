@@ -35,6 +35,7 @@
  * occur. The original file names re-export from here to preserve import paths.
  */
 
+import { terrestrialRotation, type EarthOrientationOptions } from './iers2010';
 import { Earth } from '../body/Earth';
 import type { NutationAngles } from '../body/NutationAngles';
 import type { PrecessionAngles } from '../body/PrecessionAngles';
@@ -42,8 +43,31 @@ import { ClassicalElements } from './ClassicalElements';
 import { Geodetic } from './Geodetic';
 import { EpochUTC } from '../time/EpochUTC';
 import { Kilometers, KilometersPerSecond, Minutes, Radians } from '../types/types';
-import { TAU } from '../utils/constants';
+import { asec2rad, TAU, WGS84_A, WGS84_E2 } from '../utils/constants';
+import { ValidationError } from '../errors';
 import { Vector3D } from '../operations/Vector3D';
+
+// ERFA pom00(xp, yp, 0) for the equinox-based chain. Apply after the
+// velocity transport term in PEF, and undo before transport on the inverse.
+function polarMotion<U extends number>(v: Vector3D<U>, eop?: EarthOrientationOptions, inverse = false): Vector3D<U> {
+  if (!eop) {
+    return v;
+  }
+  const { xpArcsec = 0, ypArcsec = 0 } = eop;
+
+  if (!Number.isFinite(xpArcsec) || !Number.isFinite(ypArcsec)) {
+    throw new ValidationError('Polar motion coordinates must be finite', 'earthOrientation', eop);
+  }
+  if (xpArcsec === 0 && ypArcsec === 0) {
+    return v;
+  }
+  const xp = xpArcsec * asec2rad;
+  const yp = ypArcsec * asec2rad;
+
+  return inverse
+    ? v.rotX(yp).rotY(xp as Radians) as Vector3D<U>
+    : v.rotY(-xp as Radians).rotX(-yp) as Vector3D<U>;
+}
 
 /**
  * A state vector is a set of coordinates used to specify the position and
@@ -182,13 +206,24 @@ export class J2000 extends StateVector {
 
   /**
    * Converts the coordinates from J2000 to the International Terrestrial Reference Frame (ITRF).
-   * This is an ECI to ECEF transformation.
+   * Uses IERS 2010 and bundled Earth orientation data where available. Outside the
+   * table, UTC stands in for UT1 and pole and length-of-day corrections are zero.
+   * @param options Optional Earth orientation override or legacy model.
    * @returns The ITRF coordinates.
    */
-  toITRF(): ITRF {
+  toITRF(options?: EarthOrientationOptions): ITRF {
+    const rotation = terrestrialRotation(this.epoch, options);
+
+    if (rotation) {
+      const position = rotation.forward(this.position);
+      const transport = rotation.transport(position);
+
+      return new ITRF(this.epoch, position, rotation.forward(this.velocity).subtract(transport));
+    }
+
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
-    const ast = (this.epoch.gmstAngle() + n.eqEq) as Radians;
+    const ast = (this.epoch.gmstAngle(options?.dut1Seconds) + n.eqEq) as Radians;
     const rMOD = this.position
       .rotZ(-p.zeta as Radians)
       .rotY(p.theta)
@@ -208,7 +243,7 @@ export class J2000 extends StateVector {
     const rPEF = rTOD.rotZ(ast) as Vector3D<Kilometers>;
     const vPEF = vTOD.rotZ(ast).add(Earth.rotation.negate().cross(rPEF)) as Vector3D<KilometersPerSecond>;
 
-    return new ITRF(this.epoch, rPEF, vPEF);
+    return new ITRF(this.epoch, polarMotion(rPEF, options), polarMotion(vPEF, options));
   }
 
   /**
@@ -218,8 +253,7 @@ export class J2000 extends StateVector {
   toTEME(): TEME {
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
-    const eps = n.mEps + n.dEps;
-    const dPsiCosEps = (n.dPsi * Math.cos(eps)) as Radians;
+    // Use the same equation of the equinoxes as the legacy GAST rotation.
     const rMOD = this.position
       .rotZ(-p.zeta as Radians)
       .rotY(p.theta)
@@ -231,13 +265,13 @@ export class J2000 extends StateVector {
     const rTEME = rMOD
       .rotX(n.mEps)
       .rotZ(-n.dPsi as Radians)
-      .rotX(-eps)
-      .rotZ(dPsiCosEps) as Vector3D<Kilometers>;
+      .rotX(-n.eps)
+      .rotZ(n.eqEq) as Vector3D<Kilometers>;
     const vTEME = vMOD
       .rotX(n.mEps)
       .rotZ(-n.dPsi as Radians)
-      .rotX(-eps)
-      .rotZ(dPsiCosEps) as Vector3D<KilometersPerSecond>;
+      .rotX(-n.eps)
+      .rotZ(n.eqEq) as Vector3D<KilometersPerSecond>;
 
     return new TEME(this.epoch, rTEME, vTEME);
   }
@@ -275,12 +309,12 @@ export class ITRF extends StateVector {
   }
 
   /**
-   * Gets the height of the ITRF coordinate above the surface of the Earth in kilometers.
+   * Radial height above the WGS84 ellipsoid. For height along the surface normal use toGeodetic().alt.
    * @returns The height in kilometers.
    */
   get height(): Kilometers {
-    const a = Earth.radiusEquator;
-    const e2 = Earth.eccentricitySquared;
+    const a = WGS84_A;
+    const e2 = WGS84_E2;
     const r = this.position.magnitude();
     const sl = this.position.z / r;
     const cl2 = 1 - sl * sl;
@@ -299,28 +333,33 @@ export class ITRF extends StateVector {
 
   /**
    * Rotates a free vector from ITRF to J2000 at an epoch, without building a state. Applies the
-   * same chain as {@link ITRF.toJ2000} (Greenwich apparent sidereal time about Z, nutation, then
-   * IAU-76 precession; Vallado, Fundamentals of Astrodynamics and Applications, 4th ed.,
-   * section 3.7) to the vector only. No velocity transport term (omega x r) is added, so this is
-   * the right call for directions and angular velocities, e.g. the Earth rotation vector.
-   * The unit type is preserved.
+   * same rotation as {@link ITRF.toJ2000} without velocity transport. The unit type is preserved.
    * @param vector Vector expressed in ITRF (any unit).
    * @param epoch Epoch of the rotation.
+   * @param options Same orientation settings as the state transform.
    * @returns The same vector expressed in J2000, in the same unit.
    */
-  static rotateToJ2000<U extends number>(vector: Vector3D<U>, epoch: EpochUTC): Vector3D<U> {
-    return ITRF.rotateWithAngles_(vector, ITRF.j2000Angles_(epoch));
+  static rotateToJ2000<U extends number>(
+    vector: Vector3D<U>, epoch: EpochUTC, options?: EarthOrientationOptions,
+  ): Vector3D<U> {
+    const rotation = terrestrialRotation(epoch, options);
+
+    if (rotation) {
+      return rotation.inverse(vector);
+    }
+
+    return ITRF.rotateWithAngles_(polarMotion(vector, options, true), ITRF.j2000Angles_(epoch, options));
   }
 
   /**
    * Epoch-dependent angles for the ITRF to J2000 chain. The nutation series is the expensive part,
    * so {@link ITRF.toJ2000} computes these once and reuses them for position and velocity.
    */
-  private static j2000Angles_(epoch: EpochUTC): { ast: number; n: NutationAngles; p: PrecessionAngles } {
+  private static j2000Angles_(epoch: EpochUTC, eop?: EarthOrientationOptions): { ast: number; n: NutationAngles; p: PrecessionAngles } {
     const p = Earth.precession(epoch);
     const n = Earth.nutation(epoch);
 
-    return { ast: epoch.gmstAngle() + n.eqEq, n, p };
+    return { ast: epoch.gmstAngle(eop?.dut1Seconds) + n.eqEq, n, p };
   }
 
   private static rotateWithAngles_<U extends number>(
@@ -340,13 +379,23 @@ export class ITRF extends StateVector {
    * Converts the current coordinate to the J2000 coordinate system. This is an Earth-Centered Inertial (ECI) coordinate
    * system with the origin at the center of the Earth.
    * @see https://en.wikipedia.org/wiki/Epoch_(astronomy)#Julian_years_and_J2000
+   * @param options Use the same options as the forward transform for a round trip.
    * @returns The coordinate in the J2000 coordinate system.
    */
-  toJ2000(): J2000 {
-    const angles = ITRF.j2000Angles_(this.epoch);
-    const rJ2000 = ITRF.rotateWithAngles_(this.position, angles);
+  toJ2000(options?: EarthOrientationOptions): J2000 {
+    const rotation = terrestrialRotation(this.epoch, options);
+
+    if (rotation) {
+      const transport = rotation.transport(this.position);
+
+      return new J2000(this.epoch, rotation.inverse(this.position), rotation.inverse(this.velocity.add(transport)));
+    }
+    const angles = ITRF.j2000Angles_(this.epoch, options);
+    const rPEF = polarMotion(this.position, options, true);
+    const vPEF = polarMotion(this.velocity, options, true);
+    const rJ2000 = ITRF.rotateWithAngles_(rPEF, angles);
     const vJ2000 = ITRF.rotateWithAngles_(
-      this.velocity.add(Earth.rotation.cross(this.position) as unknown as Vector3D<KilometersPerSecond>),
+      vPEF.add(Earth.rotation.cross(rPEF) as unknown as Vector3D<KilometersPerSecond>),
       angles,
     );
 
@@ -361,13 +410,13 @@ export class ITRF extends StateVector {
    * polar axis and N = a / sqrt(1 - e^2 sin^2 lat) (Vallado, Fundamentals of Astrodynamics and Applications, 4th ed.,
    * Algorithm 12). Height uses the form h = p cos(lat) + z sin(lat) - a sqrt(1 - e^2 sin^2 lat), which equals
    * p / cos(lat) - N away from the poles but stays regular on the polar axis: at p = 0 the latitude is exactly
-   * +/-90 deg and h = |z| - b, with b = {@link Earth.radiusPolar}.
+   * +/-90 deg and h = |z| - b, with b = the WGS84 polar radius.
    * @returns The converted Geodetic coordinate: latitude and longitude in radians, altitude in km above the
-   *   ellipsoid defined by {@link Earth.radiusEquator} and {@link Earth.flattening}.
+   *   WGS84 ellipsoid.
    */
   toGeodetic(): Geodetic {
-    const sma = Earth.radiusEquator;
-    const esq = Earth.eccentricitySquared;
+    const sma = WGS84_A;
+    const esq = WGS84_E2;
     const x = this.position.x;
     const y = this.position.y;
     const z = this.position.z;
@@ -432,16 +481,15 @@ export class TEME extends StateVector {
   toJ2000(): J2000 {
     const p = Earth.precession(this.epoch);
     const n = Earth.nutation(this.epoch);
-    const eps = n.mEps + n.dEps;
-    const dPsiCosEps = n.dPsi * Math.cos(eps);
+    // Use the same equation of the equinoxes as the legacy GAST rotation.
     const rMOD = this.position
-      .rotZ(-dPsiCosEps as Radians)
-      .rotX(eps)
+      .rotZ(-n.eqEq as Radians)
+      .rotX(n.eps)
       .rotZ(n.dPsi)
       .rotX(-n.mEps);
     const vMOD = this.velocity
-      .rotZ(-dPsiCosEps as Radians)
-      .rotX(eps)
+      .rotZ(-n.eqEq as Radians)
+      .rotX(n.eps)
       .rotZ(n.dPsi)
       .rotX(-n.mEps);
     const rJ2K = rMOD

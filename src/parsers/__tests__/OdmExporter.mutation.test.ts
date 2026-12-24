@@ -458,8 +458,8 @@ describe('OdmExporter.formatOmm', () => {
     // BSTAR 61583-4 => 0.61583e-4 = 6.1583e-5
     expect(kv(omm, 'BSTAR')).toBe('6.15830e-5 [1/ER]');
     // The derivative lines are tagged and in the same exponent format; value from the TLE field .00003068
-    expect(kv(omm, 'MEAN_MOTION_DOT')).toMatch(/^3\.068\d*e-5 \[rev\/day2\]$/u);
-    expect(kv(omm, 'MEAN_MOTION_DDOT')).toBe('0.00000e+0 [rev/day3]');
+    expect(kv(omm, 'MEAN_MOTION_DOT')).toBe('3.0680000e-5 [2rev/d**2]');
+    expect(kv(omm, 'MEAN_MOTION_DDOT')).toBe('0.00000e+0 [6rev/d**3]');
   });
 
   it('epoch year >= 57 is 19xx and year < 57 is 20xx', () => {

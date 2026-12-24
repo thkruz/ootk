@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../errors';
 import type { SatKey, Sgp4WasmPosVel } from '../../external/Sgp4WasmTypes';
-import { Sgp4 } from '../../sgp4/sgp4';
 import { PositionSource, type Sgp4WasmBatchLike } from '../PositionSource';
 
 const date = new Date('2022-07-22T12:34:56.789Z');
@@ -40,7 +39,7 @@ describe('PositionSource mutation kills', () => {
   });
 
   it('fromSgp4Wasm writes per-satellite slots, NaN only for failed or missing records, nothing past the end', () => {
-    const gmst = Sgp4.gstime(date.getTime() / 86400000 + 2440587.5);
+    const gmst = 2.2511986673577766; // ERFA gmst82, UTC used for UT1.
     const c = Math.cos(gmst);
     const s = Math.sin(gmst);
     const teme = [{ x: 7000, y: 100, z: 50 }, { x: -2000, y: 6000, z: -300 }];

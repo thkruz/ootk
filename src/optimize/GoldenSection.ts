@@ -129,10 +129,8 @@ export class GoldenSection {
    * Searches for the input value that optimizes (minimizes or maximizes) the
    * given objective function within the specified bounds.
    *
-   * The search terminates when the remaining interval width falls below the
-   * specified tolerance. The returned value is the midpoint of the final
-   * interval, guaranteeing the true optimum is within ±(tolerance/2) of the
-   * result.
+   * Returns the midpoint once the interval is within tolerance. If floating-point
+   * spacing prevents further subdivision, returns the best remaining input.
    *
    * @param f - The objective function to optimize. Must be unimodal (have
    *            exactly one local extremum) on the interval [lower, upper].
@@ -177,6 +175,31 @@ export class GoldenSection {
     let d = a + (b - a) * GoldenSection.grInv_;
 
     while (Math.abs(b - a) > tolerance) {
+      // At large absolute epochs the probes can round to the same timestamp
+      // or to the endpoints. Only a few representable inputs remain.
+      if (c === d || c === a || d === b) {
+        const points = [a, b];
+        let best = a;
+        let value = f(a);
+
+        for (let i = 1; i < points.length; i++) {
+          const mid = points[i - 1] + (points[i] - points[i - 1]) / 2;
+
+          if (mid !== points[i - 1] && mid !== points[i]) {
+            points.splice(i, 0, mid);
+            i--;
+            continue;
+          }
+          const candidate = f(points[i]);
+
+          if (GoldenSection.check_(candidate, value, solveMax)) {
+            best = points[i];
+            value = candidate;
+          }
+        }
+
+        return best;
+      }
       if (GoldenSection.check_(f(c), f(d), solveMax)) {
         b = d;
       } else {

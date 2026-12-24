@@ -76,14 +76,15 @@ export class RAE {
    * Create a [Razel] object from an inertial [state] and [site] vector.
    * @param state The inertial [state] vector.
    * @param site The observer [site] vector.
+   * @param movingSite Subtract the site velocity in ITRF. The default assumes a fixed ground station.
    * @returns A new [Razel] object.
    */
-  static fromStateVector(state: J2000, site: J2000): RAE {
+  static fromStateVector(state: J2000, site: J2000, movingSite = false): RAE {
     const stateEcef = state.toITRF();
     const siteEcef = site.toITRF();
     const po2 = halfPi;
     const r = stateEcef.position.subtract(siteEcef.position);
-    const rDot = stateEcef.velocity;
+    const rDot = movingSite ? stateEcef.velocity.subtract(siteEcef.velocity) : stateEcef.velocity;
     const geo = siteEcef.toGeodetic();
     const p = r.rotZ(geo.lon).rotY((po2 - geo.lat) as Radians);
     const pDot = rDot.rotZ(geo.lon).rotY((po2 - geo.lat) as Radians);
@@ -212,9 +213,10 @@ export class RAE {
    * target is taken as fixed relative to the Earth-fixed site. This observation is not
    * modified: the missing fields stay undefined.
    * @param site The observer [site].
+   * @param movingSite Include the site velocity in ITRF when recovering inertial velocity.
    * @returns A [J2000] state vector.
    */
-  toStateVector(site: J2000): J2000 {
+  toStateVector(site: J2000, movingSite = false): J2000 {
     // If the rates are not defined then assume stationary (locals only; do not mutate this)
     const rngRate = this.rngRate ?? 0;
     const elRateRad = this.elRateRad ?? 0;
@@ -247,7 +249,7 @@ export class RAE {
       .rotZ(-geo.lon as Radians) as unknown as Vector3D<KilometersPerSecond>;
     const rEcef = pEcef.add(ecef.position);
 
-    return new ITRF(this.epoch, rEcef, pDotEcef).toJ2000();
+    return new ITRF(this.epoch, rEcef, movingSite ? pDotEcef.add(ecef.velocity) : pDotEcef).toJ2000();
   }
 
   /**

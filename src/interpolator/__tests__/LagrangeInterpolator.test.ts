@@ -33,6 +33,17 @@ describe('LagrangeInterpolator', () => {
   });
 
   describe('fromEphemeris', () => {
+    it('differentiates the position polynomial at both endpoints', () => {
+      // All three coordinates increase by 100 km every 10 s in this fixture.
+      for (const index of [0, testEphemeris.length - 1]) {
+        const state = interpolator.interpolate(testEphemeris[index].epoch)!;
+
+        expect(state.velocity.x).toBeCloseTo(10, 9);
+        expect(state.velocity.y).toBeCloseTo(10, 9);
+        expect(state.velocity.z).toBeCloseTo(10, 9);
+      }
+    });
+
     it('should create interpolator from ephemeris array', () => {
       expect(interpolator).toBeInstanceOf(LagrangeInterpolator);
     });

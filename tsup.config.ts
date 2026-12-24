@@ -6,6 +6,8 @@ export default defineConfig({
   dts: { resolve: ['astronomy-engine'] },
   // import.meta.url shim for the CJS build (Sgp4WasmBase default artifact resolution)
   shims: true,
+  // Keep public names and the bundled Earth orientation series within the size budget.
+  minifyWhitespace: true,
   splitting: false,
   sourcemap: false,
   clean: true,

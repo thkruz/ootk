@@ -105,6 +105,11 @@ export class AccessWindow {
  * All constraints are optional - if omitted, default values are used.
  */
 export interface AccessConstraints {
+  /**
+   * Search between coarse samples around elevation maxima, including peaks below
+   * the mask at every sample. Costs additional propagations per maximum. Default true.
+   */
+  refinePeaks?: boolean;
   /** Minimum elevation angle above horizon (default: 0°) */
   minElevation?: Degrees;
   /**

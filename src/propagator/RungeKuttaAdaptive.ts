@@ -16,6 +16,7 @@
  */
 
 import { PropagationError, ValidationError } from '../errors';
+import { Sun } from '../body/SunBody';
 import { EpochUTC } from '../time/EpochUTC';
 import { ForceModel } from '../force/ForceModel';
 import { J2000 } from '../coordinate/J2000';
@@ -27,6 +28,7 @@ import { Vector } from '../operations/Vector';
 import { Vector3D } from '../operations/Vector3D';
 import { VerletBlendInterpolator } from '../interpolator/VerletBlendInterpolator';
 
+import { sampleManeuvers } from './ManeuverEphemeris';
 import { Propagator } from './Propagator';
 
 // / Adaptive Runge-Kutta propagator base class.
@@ -40,7 +42,7 @@ export abstract class RungeKuttaAdaptive extends Propagator {
    */
   constructor(
     private readonly initState_: J2000,
-    private forceModel_: ForceModel = new ForceModel().setGravity(),
+    protected forceModel_: ForceModel = new ForceModel().setGravity(),
     private readonly tolerance_: number = 1e-9,
   ) {
     super();
@@ -52,6 +54,51 @@ export abstract class RungeKuttaAdaptive extends Propagator {
   private _cacheState: J2000;
 
   private readonly _checkpoints: RkCheckpoint[] = [];
+
+  // Limit steps across changing illumination. The embedded pair can agree even when
+  // a single trial skips the penumbra. The cap applies in both time directions.
+  private static readonly eclipseStep_ = 1;
+
+  // A grazing eclipse can start and finish inside one trial with both endpoints sunlit.
+  // Bracket the minimum squared distance to the Sun-Earth axis using its endpoint
+  // slopes. This is only a probe location. Use the full shadow model for the decision.
+  private static shadowSlope_(state: J2000, sun: Vector3D<Kilometers>): number {
+    const { position, velocity } = state;
+
+    return position.dot(velocity) - position.dot(sun) * velocity.dot(sun) / sun.dot(sun);
+  }
+
+  private static crossesEclipse_(start: J2000, end: J2000, dt: Seconds): boolean {
+    const sun0 = Sun.eciApparent(start.epoch.toDateTime());
+    const sun1 = Sun.eciApparent(end.epoch.toDateTime());
+    const light = Sun.lightingRatio(start.position, sun0);
+
+    if (light !== Sun.lightingRatio(end.position, sun1)) {
+      return true;
+    }
+    if (light !== 1) {
+      return light !== 0;
+    }
+
+    const slope0 = dt * this.shadowSlope_(start, sun0);
+    const slope1 = dt * this.shadowSlope_(end, sun1);
+
+    if (slope0 >= 0 || slope1 <= 0) {
+      return false;
+    }
+
+    // Interpolate the trial with cubic Hermite position and velocity data. A chord
+    // cuts inside the orbit and would spuriously clip the shadow on near misses.
+    const u = slope0 / (slope0 - slope1);
+    const v = 1 - u;
+    const position = start.position.scale(v * v * (1 + 2 * u) as Kilometers)
+      .add(end.position.scale(u * u * (1 + 2 * v) as Kilometers))
+      .add(start.velocity.scale(dt * u * v * v as Kilometers))
+      .add(end.velocity.scale(-dt * u * u * v as Kilometers));
+    const sun = Sun.eciApparent(start.epoch.roll(dt * u as Seconds).toDateTime());
+
+    return Sun.lightingRatio(position, sun) < 1;
+  }
 
   // / Integration step size _(seconds)_.
   private _stepSize = 60.0;
@@ -93,6 +140,11 @@ export abstract class RungeKuttaAdaptive extends Propagator {
   // / Butcher tableau `C` values
   protected abstract get c(): Float64Array;
 
+  /** Select the embedded state without changing the error estimate or step controller. */
+  protected get advanceWithEmbedded(): boolean {
+    return false;
+  }
+
   /**
    * Order of the local error estimate (lower order of the embedded pair plus one); the step
    * controller scales the step by (tolerance / error)^(1 / order).
@@ -116,14 +168,12 @@ export abstract class RungeKuttaAdaptive extends Propagator {
   private kfn_(
     epoch: EpochUTC,
     rv: Vector<Kilometers | KilometersPerSecond>,
-    hArg: Seconds,
     kArg: Vector<Kilometers>,
     step: Seconds,
   ): Vector {
-    const t = epoch.roll(hArg * step as Seconds);
     const rvNew = rv.add(kArg);
     const sample = new J2000(
-      t,
+      epoch,
       rvNew.toVector3D(0) as Vector3D<Kilometers>,
       rvNew.toVector3D(3) as Vector3D<KilometersPerSecond>,
     );
@@ -131,7 +181,7 @@ export abstract class RungeKuttaAdaptive extends Propagator {
     return this.forceModel_.derivative(sample).scale(step);
   }
 
-  private integrate_(state: J2000, step: Seconds): RkResult {
+  private integrate_(state: J2000, step: Seconds, start: EpochUTC, elapsed: number, end: EpochUTC): RkResult {
     // Check for NaN in input
     if (!Number.isFinite(step)) {
       throw new ValidationError('Step size must be a finite number', 'step', step);
@@ -151,7 +201,10 @@ export abstract class RungeKuttaAdaptive extends Propagator {
           kArg = kArg.add(k[j].scale(this.b[i][j])) as Vector<Kilometers>;
         }
       }
-      k[i] = this.kfn_(state.epoch, y, this.a[i] as Seconds, kArg, step);
+      const node = this.a[i];
+      const stage = node === 1 ? end : start.roll(elapsed + node * step as Seconds);
+
+      k[i] = this.kfn_(stage, y, kArg, step);
     }
     let y1 = y;
     let y2 = y;
@@ -182,17 +235,17 @@ export abstract class RungeKuttaAdaptive extends Propagator {
       throw new ValidationError('Computed step size must be finite', 'stepSize', hNew);
     }
 
-    const newEpoch = state.epoch.roll(step);
-
-    if (!Number.isFinite(newEpoch.posix)) {
-      throw new ValidationError('Computed epoch must be finite', 'epoch', newEpoch.posix);
+    if (!Number.isFinite(end.posix)) {
+      throw new ValidationError('Computed epoch must be finite', 'epoch', end.posix);
     }
+
+    const nextState = this.advanceWithEmbedded ? y2 : y1;
 
     return new RkResult(
       new J2000(
-        newEpoch,
-        y1.toVector3D(0) as Vector3D<Kilometers>,
-        y1.toVector3D(3) as Vector3D<KilometersPerSecond>,
+        end,
+        nextState.toVector3D(0) as Vector3D<Kilometers>,
+        nextState.toVector3D(3) as Vector3D<KilometersPerSecond>,
       ),
       teVal,
       hNew,
@@ -213,16 +266,34 @@ export abstract class RungeKuttaAdaptive extends Propagator {
       throw new ValidationError('Target epoch must be finite', 'epoch', epoch.posix);
     }
 
-    let delta = epoch.difference(this._cacheState.epoch);
+    // Sum accepted steps relative to this call's origin. Repeatedly subtracting rounded
+    // POSIX timestamps would turn clock rounding into extra or missing integration time.
+    const start = this._cacheState.epoch;
+    const duration = epoch.difference(start);
+    let elapsed = 0;
+    let compensation = 0;
+    let delta: number = duration;
     let consecutiveFailures = 0;
     const maxConsecutiveFailures = 1000;
 
     while (delta !== 0) {
       const direction = delta >= 0 ? 1 : -1;
       const dt = Math.min(Math.abs(delta), this._stepSize) * direction as Seconds;
-      const result = this.integrate_(this._cacheState, dt);
+      // Kahan summation keeps small steps accurate over long arcs. A rejected trial
+      // changes the proposed step size only. The force model still receives UTC.
+      const increment = dt - compensation;
+      const next = elapsed + increment;
+      const end = dt === delta ? new EpochUTC(epoch.posix) : start.roll(next as Seconds);
+      const result = this.integrate_(this._cacheState, dt, start, elapsed, end);
 
       this._stepSize = result.newStep;
+      if (this.forceModel_.hasSolarRadiationPressure && Math.abs(dt) > RungeKuttaAdaptive.eclipseStep_ &&
+        RungeKuttaAdaptive.crossesEclipse_(this._cacheState, result.state, dt)) {
+        // Retry from the same state and elapsed time, preserving any stricter error-based limit.
+        this._stepSize = Math.min(this._stepSize, RungeKuttaAdaptive.eclipseStep_);
+        continue;
+      }
+
       const tolerance = this.effectiveTolerance_(this._cacheState);
 
       if (result.error > tolerance) {
@@ -258,7 +329,12 @@ export abstract class RungeKuttaAdaptive extends Propagator {
         throw new ValidationError('Propagated velocity must be finite', 'velocity', result.state.velocity);
       }
       this._cacheState = result.state;
-      delta = epoch.difference(this._cacheState.epoch);
+      if (dt === delta) {
+        break;
+      }
+      compensation = (next - elapsed) - increment;
+      elapsed = next;
+      delta = (duration - elapsed) + compensation;
     }
 
     return this._cacheState;
@@ -270,18 +346,17 @@ export abstract class RungeKuttaAdaptive extends Propagator {
 
       return [this._cacheState];
     }
-    let tState = this.propagate(maneuver.start);
+    const epochs = Propagator.sampleEpochs_(maneuver.start, maneuver.stop, interval as Seconds);
+    const ephemeris = [this.propagate(epochs[0])];
 
     this.forceModel_.loadManeuver(maneuver);
-    const ephemeris: J2000[] = [tState];
-
-    while (tState.epoch.posix < maneuver.stop.posix) {
-      const step = Math.min(maneuver.stop.difference(tState.epoch), interval) as Seconds;
-
-      tState = this.propagate(tState.epoch.roll(step));
-      ephemeris.push(tState);
+    try {
+      for (let i = 1; i < epochs.length; i++) {
+        ephemeris.push(this.propagate(epochs[i]));
+      }
+    } finally {
+      this.forceModel_.clearManeuver();
     }
-    this.forceModel_.clearManeuver();
 
     return ephemeris;
   }
@@ -302,38 +377,7 @@ export abstract class RungeKuttaAdaptive extends Propagator {
     maneuvers: Thrust[],
     interval = 60.0 as Seconds,
   ): VerletBlendInterpolator {
-    /*
-     * Keep only maneuvers that overlap the [start, finish] window (interval overlap test:
-     * mvr.start <= finish && mvr.stop >= start), in chronological order. Compare raw POSIX
-     * seconds; relational operators on Epoch objects coerce via toISOString().
-     */
-    const tMvr = maneuvers
-      .filter((mvr) => mvr.start.posix <= finish.posix && mvr.stop.posix >= start.posix)
-      .sort((a, b) => a.start.posix - b.start.posix);
-    const ephemeris: J2000[] = [];
-
-    if (tMvr.length === 0 || tMvr[0].start.posix > start.posix) {
-      ephemeris.push(this.propagate(start));
-    }
-    for (const mvr of tMvr) {
-      while (this._cacheState.epoch.posix < mvr.start.posix) {
-        const step = Math.min(mvr.start.difference(this._cacheState.epoch), interval) as Seconds;
-
-        this.propagate(this._cacheState.epoch.roll(step));
-        if (this._cacheState.epoch.posix !== mvr.start.posix) {
-          ephemeris.push(this._cacheState);
-        }
-      }
-      ephemeris.push(...this.maneuver(mvr, interval));
-    }
-    while (this._cacheState.epoch.posix < finish.posix) {
-      const step = Math.min(finish.difference(this._cacheState.epoch), interval) as Seconds;
-
-      this.propagate(this._cacheState.epoch.roll(step));
-      ephemeris.push(this._cacheState);
-    }
-
-    return new VerletBlendInterpolator(ephemeris);
+    return sampleManeuvers(this, start, finish, maneuvers, interval, this.forceModel_);
   }
 
   checkpoint(): number {

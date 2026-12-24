@@ -40,7 +40,7 @@ export class ThirdBodyGravity implements Force {
   }
 
   private static sunGravity_(state: J2000): Vector3D {
-    const rSun = Sun.eciApparent(state.epoch.toDateTime());
+    const rSun = Sun.eciGeometric(state.epoch.toDateTime());
     const aNum = rSun.subtract(state.position);
     const aDen = aNum.magnitude() ** 3;
     const bNum = rSun;

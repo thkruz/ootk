@@ -1,6 +1,25 @@
 import { GoldenSection } from '../GoldenSection';
 
 describe('GoldenSection', () => {
+  it.each([false, true])('chooses the best remaining float when probes coincide (maximize %s)', (solveMax) => {
+    const start = 1_700_000_000;
+    const tick = 2 ** -22;
+
+    for (const index of [0, 1, 2, 3, 4]) {
+      const optimum = start + index * tick;
+      let calls = 0;
+      const result = GoldenSection.search((x) => {
+        if (++calls > 20) {
+          throw new Error('Golden section failed to shrink the interval');
+        }
+
+        return (solveMax ? -1 : 1) * (x - optimum) ** 2;
+      }, start, start + 4 * tick, { tolerance: 1e-9, solveMax });
+
+      expect(result).toBe(optimum);
+    }
+  });
+
   test('finds minimum of a unimodal function', () => {
     const objectiveFunction = (x: number) => (x - 2) ** 2; // A simple parabola with minimum at x=2
     const result = GoldenSection.search(objectiveFunction, 0, 4, { tolerance: 0.001 });

@@ -28,6 +28,7 @@ export class LagrangeInterpolator extends StateInterpolator {
   private readonly y_: Float64Array;
   private readonly z_: Float64Array;
   private readonly order: number;
+  private outputWindow_?: EpochWindow;
 
   constructor(t: Float64Array, x: Float64Array, y: Float64Array, z: Float64Array, order = 10) {
     super();
@@ -35,16 +36,29 @@ export class LagrangeInterpolator extends StateInterpolator {
     this.x_ = x;
     this.y_ = y;
     this.z_ = z;
-    this.order = order;
+    if (!Number.isInteger(order) || order < 1) {
+      throw new RangeError('Lagrange sample count must be a positive integer');
+    }
+    if (!t.length || x.length !== t.length || y.length !== t.length || z.length !== t.length) {
+      throw new RangeError('Lagrange time and position arrays must have the same nonzero length');
+    }
+    this.order = Math.min(order, t.length);
   }
 
   /**
    * Creates a LagrangeInterpolator from an array of J2000 ephemeris data.
+   * Uses positions only. Returned velocities differentiate the position polynomial,
+   * including at input epochs. Check velocity accuracy at both endpoints, where
+   * the fit is one-sided and especially sensitive to sample spacing.
+   * For two or more points per fit, positions are continuous across window
+   * changes at knots. Derivatives can jump there. A single point defines
+   * a constant polynomial with zero derivative.
    * @param ephemeris - The array of J2000 ephemeris data.
-   * @param order - The order of the LagrangeInterpolator. Default is 10.
+   * @param order - Maximum samples per polynomial (default 10), capped at the available count.
+   * @param outputWindow Limit interpolation to this interval when boundary samples are included.
    * @returns A new LagrangeInterpolator instance.
    */
-  static fromEphemeris(ephemeris: J2000[], order = 10): LagrangeInterpolator {
+  static fromEphemeris(ephemeris: J2000[], order = 10, outputWindow?: EpochWindow): LagrangeInterpolator {
     const k = ephemeris.length;
     const t = new Float64Array(k);
     const x = new Float64Array(k);
@@ -60,7 +74,16 @@ export class LagrangeInterpolator extends StateInterpolator {
       z[i] = state.position.z;
     }
 
-    return new LagrangeInterpolator(t, x, y, z, order);
+    const result = new LagrangeInterpolator(t, x, y, z, order);
+
+    if (outputWindow) {
+      const start = Math.max(t[0], outputWindow.start.posix) as Seconds;
+      const end = Math.min(t[k - 1], outputWindow.end.posix) as Seconds;
+
+      result.outputWindow_ = new EpochWindow(new EpochUTC(start), new EpochUTC(end));
+    }
+
+    return result;
   }
 
   get sizeBytes(): number {
@@ -139,58 +162,39 @@ export class LagrangeInterpolator extends StateInterpolator {
     return result;
   }
 
-  private static _getClosest(target: number, t1: number, d1: number, t2: number, d2: number): number {
-    return target - t1 >= t2 - target ? d2 : d1;
-  }
-
   private slice_(posix: number): { left: number; right: number } {
     const n = this.t_.length;
 
-    if (posix <= this.t_[0]) {
-      return { left: 0, right: this.order };
-    }
-    if (posix >= this.t_[n - 1]) {
-      return { left: n - this.order, right: n };
+    if (this.order === n) {
+      return { left: 0, right: n };
     }
 
-    let i = 0;
-    let j = this.t_.length;
-    let mid = 0;
+    // Find the first sample strictly after the query. Switch polynomials
+    // at shared knots, where both positions agree, never at a midpoint.
+    let lo = 0;
+    let hi = n;
 
-    while (i < j) {
-      mid = (i + j) >> 1;
-      if (this.t_[mid] === posix) {
-        break;
-      }
-      if (posix < this.t_[mid]) {
-        if (mid > 0 && posix > this.t_[mid - 1]) {
-          mid = LagrangeInterpolator._getClosest(posix, this.t_[mid - 1], mid - 1, this.t_[mid], mid);
-          break;
-        }
-        j = mid;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+
+      if (this.t_[mid] <= posix) {
+        lo = mid + 1;
       } else {
-        if (mid < this.t_.length - 1 && posix < this.t_[mid + 1]) {
-          mid = LagrangeInterpolator._getClosest(posix, this.t_[mid], mid, this.t_[mid + 1], mid + 1);
-          break;
-        }
-        i = mid + 1;
+        hi = mid;
       }
     }
-    const offset = Math.floor(this.order / 2);
-    const left = mid - offset;
-    const right = left + this.order;
 
-    if (left < 0) {
-      return { left: 0, right: this.order };
-    }
-    if (right > n) {
-      return { left: n - this.order, right: n };
-    }
+    // Balanced around the interval, with the extra point on the past side for odd counts.
+    const left = Math.max(0, Math.min(n - this.order, lo - Math.ceil(this.order / 2)));
 
-    return { left, right };
+    return { left, right: left + this.order };
   }
 
   window(): EpochWindow {
+    if (this.outputWindow_) {
+      return new EpochWindow(this.outputWindow_.start, this.outputWindow_.end);
+    }
+
     return new EpochWindow(new EpochUTC(this.t_[0] as Seconds), new EpochUTC(this.t_[this.t_.length - 1] as Seconds));
   }
 }

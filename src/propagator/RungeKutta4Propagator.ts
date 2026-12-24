@@ -24,6 +24,7 @@ import { J2000 } from '../coordinate/J2000';
 import { Kilometers, KilometersPerSecond, Seconds } from '../types/types';
 import { Vector } from '../operations/Vector';
 import { Vector3D } from '../operations/Vector3D';
+import { sampleManeuvers } from './ManeuverEphemeris';
 import { Propagator } from './Propagator';
 
 // / Runge-Kutta 4 fixed numerical propagator.
@@ -64,34 +65,7 @@ export class RungeKutta4Propagator extends Propagator {
     maneuvers: Thrust[],
     interval = 60.0 as Seconds,
   ): VerletBlendInterpolator {
-    // Compare raw POSIX seconds; relational operators on Epoch objects coerce via toISOString().
-    const tMvr = maneuvers
-      .filter((mvr) => mvr.start.posix <= finish.posix && mvr.stop.posix >= start.posix)
-      .sort((a, b) => a.start.posix - b.start.posix);
-    const ephemeris: J2000[] = [];
-
-    if (tMvr.length === 0 || tMvr[0].start.posix > start.posix) {
-      ephemeris.push(this.propagate(start));
-    }
-    for (const mvr of tMvr) {
-      while (this.cacheState_.epoch.posix < mvr.start.posix) {
-        const step = Math.min(mvr.start.difference(this.cacheState_.epoch), interval) as Seconds;
-
-        this.propagate(this.cacheState_.epoch.roll(step));
-        if (this.cacheState_.epoch.posix !== mvr.start.posix) {
-          ephemeris.push(this.cacheState_);
-        }
-      }
-      ephemeris.push(...this.maneuver(mvr, interval));
-    }
-    while (this.cacheState_.epoch.posix < finish.posix) {
-      const step = Math.min(finish.difference(this.cacheState_.epoch), interval) as Seconds;
-
-      this.propagate(this.cacheState_.epoch.roll(step));
-      ephemeris.push(this.cacheState_);
-    }
-
-    return new VerletBlendInterpolator(ephemeris);
+    return sampleManeuvers(this, start, finish, maneuvers, interval, this.forceModel_);
   }
 
   maneuver(maneuver: Thrust, interval = 60.0): J2000[] {
@@ -100,18 +74,17 @@ export class RungeKutta4Propagator extends Propagator {
 
       return [this.cacheState_];
     }
-    let tState = this.propagate(maneuver.start);
+    const epochs = Propagator.sampleEpochs_(maneuver.start, maneuver.stop, interval as Seconds);
+    const ephemeris = [this.propagate(epochs[0])];
 
     this.forceModel_.loadManeuver(maneuver);
-    const ephemeris: J2000[] = [tState];
-
-    while (tState.epoch.posix < maneuver.stop.posix) {
-      const step = Math.min(maneuver.stop.difference(tState.epoch), interval) as Seconds;
-
-      tState = this.propagate(tState.epoch.roll(step));
-      ephemeris.push(tState);
+    try {
+      for (let i = 1; i < epochs.length; i++) {
+        ephemeris.push(this.propagate(epochs[i]));
+      }
+    } finally {
+      this.forceModel_.clearManeuver();
     }
-    this.forceModel_.clearManeuver();
 
     return ephemeris;
   }

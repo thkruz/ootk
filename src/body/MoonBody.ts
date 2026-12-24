@@ -17,7 +17,6 @@
 
 import {
   Body,
-  Illumination,
   Libration,
   MakeTime,
   MoonPhase,
@@ -27,11 +26,10 @@ import {
 } from 'astronomy-engine';
 import { Vector3D } from '../operations/Vector3D';
 import { Degrees, Kilometers, SpaceObjectType } from '../types/types';
-import { DEG2RAD, MS_PER_DAY } from '../utils/constants';
+import { MS_PER_DAY } from '../utils/constants';
 import { CelestialBody, CelestialBodyParams } from './CelestialBody';
 import { CelestialBodyType } from './CelestialBodyType';
 import { GroundObject } from '../objects/GroundObject';
-import { Sun } from './SunBody';
 
 /**
  * Moon phase information with display data.
@@ -50,11 +48,11 @@ export interface MoonPhaseInfo {
     weight: number;
     css: string;
   };
-  /** Phase value (0-1) */
+  /** Lunar ecliptic longitude relative to the Sun, in turns [0, 1) */
   phaseValue: number;
-  /** Phase angle in radians */
+  /** Position angle of the bright limb east of J2000 north, radians */
   angle: number;
-  /** Next phase event times */
+  /** Next phase event times, strictly after the query, in UTC milliseconds and ISO format */
   next: {
     value: number;
     date: string;
@@ -282,24 +280,16 @@ export class MoonBody extends CelestialBody {
   /**
    * Gets the Moon's illumination fraction as seen from a position.
    * @param date - The date/time for the calculation
-   * @param origin - Optional observer position (defaults to Earth center)
+   * @param origin - Observer in geocentric J2000 kilometres (defaults to Earth center)
    * @returns Illumination fraction (0-1)
    */
   getIlluminationFraction(date: Date = new Date(), origin?: Vector3D<Kilometers>): number {
-    if (origin) {
-      // Calculate illumination from specific observer position
-      const sunPos = Sun.eci(date).subtract(origin);
-      const moonPos = this.eci(date).subtract(origin);
-      const phaseAngle = sunPos.angle(moonPos);
+    // Measure the Sun–Moon–observer angle at the Moon using simultaneous positions.
+    const moon = this.heliocentric(date);
+    const toEarth = this.helioVectorToKm(Body.Earth, date).subtract(moon);
+    const toObserver = origin ? toEarth.add(origin) : toEarth;
 
-      return 0.5 * (1 - Math.cos(phaseAngle));
-    }
-
-    // Use astronomy-engine for geocentric illumination
-    const time = MakeTime(date);
-    const illum = Illumination(Body.Moon, time);
-
-    return illum.phase_fraction;
+    return 0.5 * (1 + Math.cos(moon.negate().angle(toObserver)));
   }
 
   /**
@@ -320,86 +310,34 @@ export class MoonBody extends CelestialBody {
    * @returns Detailed phase information
    */
   getPhase(date: Date | number = new Date()): MoonPhaseInfo {
-    const dateValue = date instanceof Date ? date.getTime() : date;
+    const dateObj = new Date(date);
+    const phaseValue = this.getPhaseAngle(dateObj) / 360;
+    const angle = this.brightLimbAngle_(dateObj);
+    const types = ['newMoon', 'firstQuarter', 'fullMoon', 'thirdQuarter'] as const;
+    const first = (Math.floor(phaseValue * 4) + 1) % 4;
+    const type = types[first];
+    const events = {} as Pick<MoonPhaseInfo['next'], typeof types[number]>;
+    let value = dateObj.getTime();
 
-    const lunarDaysMs = 2551442778;
-    const firstNewMoon2000 = 947178840000;
-    const dateObj = new Date(dateValue);
-    const d = this.date2jSince2000_(dateObj);
-    const s = this.sunCoords_(d);
-    const m = this.moonCoords_(d);
-    const sdist = 149598000;
+    for (let i = 0; i < 4; i++) {
+      const index = (first + i) % 4;
 
-    const phi = Math.acos(
-      Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra),
-    );
-    const inc = Math.atan2(sdist * Math.sin(phi), m.dist - sdist * Math.cos(phi));
-    const angle = Math.atan2(
-      Math.cos(s.dec) * Math.sin(s.ra - m.ra),
-      Math.sin(s.dec) * Math.cos(m.dec) - Math.cos(s.dec) * Math.sin(m.dec) * Math.cos(s.ra - m.ra),
-    );
-    const phaseValue = 0.5 + (0.5 * inc * (angle < 0 ? -1 : 1)) / Math.PI;
-
-    const diffBase = dateValue - firstNewMoon2000;
-    let cycleModMs = diffBase % lunarDaysMs;
-
-    if (cycleModMs < 0) {
-      cycleModMs += lunarDaysMs;
+      value = this.nextQuarter_(value, index * 90);
+      events[types[index]] = { value, date: new Date(value).toISOString() };
     }
 
-    const nextNewMoon = lunarDaysMs - cycleModMs + dateValue;
-    let nextFullMoon = lunarDaysMs / 2 - cycleModMs + dateValue;
-
-    if (nextFullMoon < dateValue) {
-      nextFullMoon += lunarDaysMs;
-    }
-
-    const quarter = lunarDaysMs / 4;
-    let nextFirstQuarter = quarter - cycleModMs + dateValue;
-
-    if (nextFirstQuarter < dateValue) {
-      nextFirstQuarter += lunarDaysMs;
-    }
-
-    let nextThirdQuarter = lunarDaysMs - quarter - cycleModMs + dateValue;
-
-    if (nextThirdQuarter < dateValue) {
-      nextThirdQuarter += lunarDaysMs;
-    }
-
-    const next = Math.min(nextNewMoon, nextFirstQuarter, nextFullMoon, nextThirdQuarter);
     let phase = MoonBody.moonCycles_.find((mc) => phaseValue >= mc.from && phaseValue <= mc.to);
 
     if (!phase) {
       phase = MoonBody.moonCycles_[0];
     }
 
-    let type: string;
-
-    if (next === nextNewMoon) {
-      type = 'newMoon';
-    } else if (next === nextFirstQuarter) {
-      type = 'firstQuarter';
-    } else if (next === nextFullMoon) {
-      type = 'fullMoon';
-    } else {
-      type = 'thirdQuarter';
-    }
-
     return {
-      fraction: (1 + Math.cos(inc)) / 2,
+      fraction: this.getIlluminationFraction(dateObj),
       phase,
       phaseValue,
       angle,
-      next: {
-        value: next,
-        date: new Date(next).toISOString(),
-        type,
-        newMoon: { value: nextNewMoon, date: new Date(nextNewMoon).toISOString() },
-        fullMoon: { value: nextFullMoon, date: new Date(nextFullMoon).toISOString() },
-        firstQuarter: { value: nextFirstQuarter, date: new Date(nextFirstQuarter).toISOString() },
-        thirdQuarter: { value: nextThirdQuarter, date: new Date(nextThirdQuarter).toISOString() },
-      },
+      next: { type, ...events[type], ...events },
     };
   }
 
@@ -502,44 +440,38 @@ export class MoonBody extends CelestialBody {
 
   // ==================== Private Helper Methods ====================
 
-  private static readonly J1970_ = 2440587.5;
-  private static readonly J2000_ = 2451545;
-  private static readonly OBLIQUITY_ = DEG2RAD * 23.4397;
+  /** First UTC millisecond at or past the next quarter, including the wrap through zero. */
+  private nextQuarter_(start: number, target: number): number {
+    let lo = start;
+    // A quarter spans roughly 6–9 days. This bracket limits the signed offset to ±180°.
+    let hi = lo + 12 * MS_PER_DAY;
 
-  private date2jSince2000_(date: Date): number {
-    return date.getTime() / MS_PER_DAY + MoonBody.J1970_ - MoonBody.J2000_;
+    while (hi - lo > 1) {
+      const mid = lo + Math.floor((hi - lo) / 2);
+      const offset = (this.getPhaseAngle(new Date(mid)) - target + 540) % 360 - 180;
+
+      if (offset < 0) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+
+    return hi;
   }
 
-  private sunCoords_(d: number): { ra: number; dec: number } {
-    const M = DEG2RAD * (357.5291 + 0.98560028 * d);
-    const C = DEG2RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
-    const P = DEG2RAD * 102.9372;
-    const L = M + C + P + Math.PI;
+  private brightLimbAngle_(date: Date): number {
+    const earth = this.helioVectorToKm(Body.Earth, date);
+    const moon = this.heliocentric(date).subtract(earth);
+    const sun = earth.negate();
+    const ra = Math.atan2(sun.y, sun.x) - Math.atan2(moon.y, moon.x);
+    const sunDec = Math.atan2(sun.z, Math.hypot(sun.x, sun.y));
+    const moonDec = Math.atan2(moon.z, Math.hypot(moon.x, moon.y));
 
-    return {
-      dec: Math.asin(Math.sin(L) * Math.sin(MoonBody.OBLIQUITY_)),
-      ra: Math.atan2(Math.sin(L) * Math.cos(MoonBody.OBLIQUITY_), Math.cos(L)),
-    };
-  }
-
-  private moonCoords_(d: number): { ra: number; dec: number; dist: number } {
-    const L = DEG2RAD * (218.316 + 13.176396 * d);
-    const M = DEG2RAD * (134.963 + 13.064993 * d);
-    const F = DEG2RAD * (93.272 + 13.22935 * d);
-    const l = L + DEG2RAD * 6.289 * Math.sin(M);
-    const b = DEG2RAD * 5.128 * Math.sin(F);
-    const dt = 385001 - 20905 * Math.cos(M);
-
-    return {
-      ra: Math.atan2(
-        Math.sin(l) * Math.cos(MoonBody.OBLIQUITY_) - Math.tan(b) * Math.sin(MoonBody.OBLIQUITY_),
-        Math.cos(l),
-      ),
-      dec: Math.asin(
-        Math.sin(b) * Math.cos(MoonBody.OBLIQUITY_) + Math.cos(b) * Math.sin(MoonBody.OBLIQUITY_) * Math.sin(l),
-      ),
-      dist: dt,
-    };
+    return Math.atan2(
+      Math.cos(sunDec) * Math.sin(ra),
+      Math.sin(sunDec) * Math.cos(moonDec) - Math.cos(sunDec) * Math.sin(moonDec) * Math.cos(ra),
+    );
   }
 }
 

@@ -20,7 +20,7 @@ import { ClassicalElements } from '../coordinate/ClassicalElements';
 import { Tle } from '../coordinate/Tle';
 import { EpochUTC } from '../time/EpochUTC';
 import type { Seconds, TleLine1, TleLine2 } from '../types/types';
-import { DEG2RAD, RAD2DEG, secondsPerDay, TAU } from '../utils/constants';
+import { DEG2RAD, RAD2DEG, secondsPerDay, TAU, WGS84_A } from '../utils/constants';
 import { newtonNu } from '../utils/functions';
 import { j2SecularRates } from './J2Secular';
 
@@ -265,7 +265,7 @@ export const fragmentDispersionStats = (fragments: readonly BreakupFragmentInput
   const [aMean, aStd] = meanStd_(norm.map((f) => f.semimajorAxis));
   const [eMean, eStd] = meanStd_(norm.map((f) => f.eccentricity));
   const [rdMean, rdStd] = meanStd_(norm.map((f) => f.raanDot * secondsPerDay * RAD2DEG));
-  const re = Earth.radiusEquator;
+  const re = WGS84_A;
 
   return {
     count: norm.length,

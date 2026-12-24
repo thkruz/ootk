@@ -53,25 +53,10 @@ function makeEphemeris(): J2000[] {
   ));
 }
 
-/** Expected window per slice_: nearest node (ties go up), centred by floor(order/2), clamped. */
+/** Keep the same polynomial until the next knot, clamping to the available record. */
 function expectedWindow(posix: number, order: number): number[] {
-  const n = times.length;
-
-  if (posix <= times[0]) {
-    return times.slice(0, order).map((_, i) => i);
-  }
-  if (posix >= times[n - 1]) {
-    return times.slice(n - order).map((_, i) => n - order + i);
-  }
-  let mid = 0;
-
-  for (let i = 0; i < n - 1; i++) {
-    if (posix >= times[i] && posix <= times[i + 1]) {
-      mid = posix - times[i] >= times[i + 1] - posix ? i + 1 : i;
-      break;
-    }
-  }
-  const left = Math.max(0, Math.min(n - order, mid - Math.floor(order / 2)));
+  const past = times.filter((time) => time <= posix).length;
+  const left = Math.max(0, Math.min(times.length - order, past - Math.ceil(order / 2)));
 
   return Array.from({ length: order }, (_, i) => left + i);
 }

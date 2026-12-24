@@ -1,5 +1,6 @@
 import { Thrust } from '../../force/Thrust';
 import { EpochUTC, J2000, Kilometers, KilometersPerSecond, MetersPerSecond, Seconds, SecondsPerMeterPerSecond, Vector3D } from '../../main';
+import { KeplerPropagator } from '../KeplerPropagator';
 import { Propagator } from '../Propagator';
 
 const t0 = EpochUTC.fromDateTime(new Date('2024-01-01T00:00:00.000Z'));
@@ -26,6 +27,41 @@ class Recorder extends Propagator {
 }
 
 describe('Propagator base sampling', () => {
+  it('only adds automatic Kepler boundary samples for uniform default-order Lagrange fits', () => {
+    const prop = new KeplerPropagator(new Recorder().state.toClassicalElements());
+    const uniform = prop.ephemeris(t0, t0.roll(720 as Seconds));
+    const shortened = prop.ephemeris(t0, t0.roll(721 as Seconds));
+    const explicit = prop.ephemeris(t0, t0.roll(720 as Seconds), undefined, { paddingSamples: 2 });
+
+    // Lagrange stores time and three position components as float64 per node.
+    expect(uniform.toLagrange().sizeBytes).toBe(23 * 32);
+    expect(uniform.toLagrange(6).sizeBytes).toBe(13 * 32);
+    expect(shortened.toLagrange().sizeBytes).toBe(14 * 32);
+    expect(explicit.toLagrange().sizeBytes).toBe(17 * 32);
+    expect(explicit.toLagrange().window()).toEqual(explicit.window());
+  });
+
+  it('pads both sides while preserving the original grid and shortened final interval', () => {
+    const p = new Recorder();
+    const eph = p.ephemeris(t0, t0.roll(150 as Seconds), 60 as Seconds, { paddingSamples: 2 });
+
+    expect(p.calls).toEqual([-120, -60, 0, 60, 120, 150, 210, 270]);
+    expect(eph.ephemeris).toHaveLength(8);
+    expect(p.state.epoch.posix).toBe(t0.posix + 270);
+  });
+
+  it('can center a single requested epoch and rejects invalid padding before propagation', () => {
+    const p = new Recorder();
+
+    for (const paddingSamples of [-1, 0.5, NaN, Infinity]) {
+      expect(() => p.ephemeris(t0, t0, undefined, { paddingSamples })).toThrow(/paddingSamples/u);
+    }
+    expect(() => p.ephemeris(t0, t0, 0 as Seconds, { paddingSamples: 1 })).toThrow(/interval/u);
+    expect(p.calls).toEqual([]);
+    p.ephemeris(t0, t0, undefined, { paddingSamples: 1 });
+    expect(p.calls).toEqual([-60, 0, 60]);
+  });
+
   it('ephemeris samples start, every interval, and stop exactly', () => {
     const p = new Recorder();
     const eph = p.ephemeris(t0, t0.roll(150 as Seconds), 60 as Seconds).ephemeris;

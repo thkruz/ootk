@@ -8,6 +8,43 @@ import { ValidationError } from '../../errors';
 import { SINGULAR_DOP, calculateDop } from '../dop';
 
 describe('calculateDop', () => {
+  it('rejects coplanar directions even when a tiny east column hides rank loss in QR', () => {
+    for (const rotation of [0, 1e-8, 1e-6, 0.001, 0.01, 1, 17, 45, 90]) {
+      const plane = [5, 25, 45, 60, 80, 10].map((el, i) => ({ az: rotation + (i % 2) * 180, el }));
+
+      expect(calculateDop(plane)).toEqual(SINGULAR_DOP);
+      expect(calculateDop(plane.reverse())).toEqual(SINGULAR_DOP);
+    }
+  });
+
+  it('resolves two weak directions separately near the singular value cutoff', () => {
+    // The two small singular values are sqrt(2) sin(delta). At 1.65e-12
+    // radians both exceed 2e-12 even though GDOP exceeds its reciprocal.
+    const pair = (radians: number) => {
+      const delta = radians * 180 / Math.PI;
+
+      return calculateDop([
+        { az: 0, el: delta }, { az: 0, el: -delta },
+        { az: 180 + delta, el: 0 }, { az: 180 - delta, el: 0 },
+      ]);
+    };
+
+    expect(pair(1.2e-12)).toEqual(SINGULAR_DOP);
+    expect(pair(1.65e-12).gdop * 1.65e-12).toBeCloseTo(1, 3);
+  });
+
+  it('distinguishes a small elevation spread from a dependent clock column', () => {
+    const band = [0, 90, 180, 270].map((az) => ({ az, el: 20 }));
+
+    expect(calculateDop(band)).toEqual(SINGULAR_DOP);
+    band[3].el += 0.0001;
+    // Independent 55-digit SVD of the four look directions, sqrt(sum(1 / sigma^2)).
+    const expected = 1_288_810.699147;
+
+    expect(calculateDop(band).gdop / expected).toBeCloseTo(1, 8);
+    expect(calculateDop(band.reverse()).gdop / expected).toBeCloseTo(1, 8);
+  });
+
   // Zenith satellite plus three satellites on the horizon at 120 degree azimuth spacing.
   // With rows [sin az cos el, cos az cos el, sin el, 1] (Kaplan and Hegarty 2006, Eqs. 7.42 to 7.53), H^T H is
   // diag(1.5, 1.5, 1) plus the clock terms; D = (H^T H)^-1 follows by hand:

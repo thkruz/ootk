@@ -26,7 +26,7 @@ import { DataHandler } from '../data/DataHandler';
 import { EpochUTC } from '../time/EpochUTC';
 import { Kilometers, Radians, RadiansPerSecond } from '../types/types';
 import { angularDiameter, evalPoly } from '../utils/functions';
-import { asec2rad, DEG2RAD, earthGravityParam, RAD2DEG, secondsPerDay, TAU, ttasec2rad } from '../utils/constants';
+import { asec2rad, DEG2RAD, earthGravityParam, RAD2DEG, secondsPerDay, TAU, ttasec2rad, WGS84_A } from '../utils/constants';
 import { Vector3D } from './../operations/Vector3D';
 import { NutationAngles } from './NutationAngles';
 import { PrecessionAngles } from './PrecessionAngles';
@@ -43,7 +43,7 @@ export class Earth {
   // / Earth gravitational parameter _(km²/s³)_.
   static readonly mu: number = earthGravityParam;
 
-  // / Earth equatorial radius.
+  /** Reference radius (km) for gravity and perturbations. Use WGS84_A for ellipsoid geometry. */
   static readonly radiusEquator = 6378.1363 as Kilometers;
 
   // / Earth coefficient of flattening _(unitless)_.
@@ -110,12 +110,12 @@ export class Earth {
    *
    * The equation of the equinoxes includes the 1994 IAU correction terms
    * 0.00264" sin(Om) + 0.000063" sin(2 Om) (IERS Conventions 1996). `gast` is GMST plus the
-   * equation of the equinoxes, wrapped to [0, 2pi). GMST is evaluated with UTC standing in
-   * for UT1 (no DUT1 correction, up to 0.9 s of time).
+   * equation of the equinoxes, wrapped to [0, 2pi). Optional UT1 minus UTC in seconds
+   * affects only GAST. The nutation series always uses TT.
    * @param epoch UTC epoch.
    * @returns Nutation angles in radians.
    */
-  static nutation(epoch: EpochUTC): NutationAngles {
+  static nutation(epoch: EpochUTC, dut1Seconds = 0): NutationAngles {
     const t = epoch.toTT().toJulianCenturies();
     const moonAnom = evalPoly(t, Earth.moonAnomPoly_);
     const sunAnom = evalPoly(t, Earth.sunAnomPoly_);
@@ -144,7 +144,7 @@ export class Earth {
       deltaPsi * Math.cos(meanEpsilon) +
       0.00264 * asec2rad * Math.sin(moonRaan) +
       0.000063 * asec2rad * Math.sin(2.0 * moonRaan);
-    let gast = (epoch.gmstAngle() + eqEq) % TAU;
+    let gast = (epoch.gmstAngle(dut1Seconds) + eqEq) % TAU;
 
     if (gast < 0) {
       gast += TAU;
@@ -212,7 +212,7 @@ export class Earth {
    * @returns The diameter of the Earth.
    */
   static diameter(satPos: Vector3D): number {
-    return angularDiameter(Earth.radiusEquator * 2, satPos.magnitude(), AngularDiameterMethod.Sphere);
+    return angularDiameter(WGS84_A * 2, satPos.magnitude(), AngularDiameterMethod.Sphere);
   }
 
   // / Earth precession `zeta` polynomial coefficients.

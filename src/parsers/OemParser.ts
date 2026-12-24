@@ -362,7 +362,7 @@ export class OemParser {
   private static parseEpoch_(text: string, timeSystem?: string): EpochUTC {
     const trimmed = text.trim().replace(/Z$/iu, '');
     const doy = (/^(\d{4})-(\d{3})T(\d{2}):(\d{2}):(\d{2}(?:\.\d*)?)$/u).exec(trimmed);
-    let ms = NaN;
+    let seconds = NaN;
 
     if (doy) {
       const year = Number(doy[1]);
@@ -373,27 +373,30 @@ export class OemParser {
       if (dayOfYear < 1 || dayOfYear > daysInYear || Number(doy[3]) > 23 || Number(doy[4]) > 59 || Number(doy[5]) >= 61) {
         throw new ParseError(`OEM epoch field out of range: "${text}"`, 'OEM');
       }
-      ms = Date.UTC(year, 0, dayOfYear, Number(doy[3]), Number(doy[4])) + Number(doy[5]) * 1000;
+      seconds = Date.UTC(year, 0, dayOfYear, Number(doy[3]), Number(doy[4])) / 1000 + Number(doy[5]);
     } else if ((/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d*)?)?$/u).test(trimmed)) {
       try {
-        ms = EpochUTC.fromDateTimeString(trimmed).toDateTime().getTime();
+        // Date truncates fractional milliseconds. Parse only the calendar fields with it.
+        const [whole, fraction] = trimmed.split('.');
+
+        seconds = EpochUTC.fromDateTimeString(whole).posix + Number(`0.${fraction ?? ''}`);
       } catch {
         throw new ParseError(`OEM epoch field out of range: "${text}"`, 'OEM');
       }
     }
 
-    if (!Number.isFinite(ms)) {
+    if (!Number.isFinite(seconds)) {
       throw new ParseError(`Malformed OEM epoch: "${text}"`, 'OEM');
     }
 
     const toTai = OemParser.secondsToTai_(timeSystem);
 
     if (toTai === null) {
-      return new EpochUTC(ms / 1000 as Seconds);
+      return new EpochUTC(seconds as Seconds);
     }
 
     // UTC = TAI - (TAI - UTC), the leap-second count looked up on the TAI scale
-    const taiSec = ms / 1000 + toTai;
+    const taiSec = seconds + toTai;
     const leap = DataHandler.getInstance().getLeapSecondsFromTai(taiSec / 86400 + 2440587.5);
 
     return new EpochUTC(taiSec - leap as Seconds);

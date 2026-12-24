@@ -77,10 +77,16 @@ export class GibbsIOD {
     const r2m = r2.magnitude();
     const r3m = r3.magnitude();
 
-    const d = r1.cross(r2).add(r2.cross(r3).add(r3.cross(r1)));
-    const n = r2.cross(r3).scale(r1m).add(r3.cross(r1).scale(r2m)).add(r1.cross(r2).scale(r3m));
+    // Center Gibbs' D, N and S on r2 so short arcs do not subtract large cross products.
+    const u = r1.subtract(r2);
+    const w = r3.subtract(r2);
+    // Factor the difference of squared radii to retain small radial changes.
+    const dr1 = (u.dot(r1.add(r2)) / (r1m + r2m)) as Kilometers;
+    const dr3 = (w.dot(r3.add(r2)) / (r3m + r2m)) as Kilometers;
+    const d = w.cross(u);
+    const n = d.scale(r2m).add(r2.cross(w).scale(dr1)).add(u.cross(r2).scale(dr3));
     const b = d.cross(r2);
-    const s = r1.scale(r2m - r3m).add(r2.scale(r3m - r1m).add(r3.scale(r1m - r2m)));
+    const s = w.scale(dr1).subtract(u.scale(dr3));
 
     const nm = n.magnitude();
     const dm = d.magnitude();

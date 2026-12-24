@@ -291,6 +291,12 @@ These methods refine an initial orbit estimate using many observations.
 
 Classical batch least squares using normal equations.
 
+Both batch and Levenberg–Marquardt fits use centered differences spanning 20 m in position and 2 mm/s in velocity. Batch convergence uses a weighted RMS change tolerance of `1e-9`. Levenberg–Marquardt stops at an absolute weighted RMS below `1e-8` or a predicted improvement no larger than `1e-12 * max(RMS, 1)`. Passing `epsilon` explicitly sets both thresholds.
+
+For tracks of six or more observations, both solvers check for a single observation with weighted residual norm above 6. A second fit excludes that entire observation. It is accepted only if it converges, lowers RMS and leaves only that observation over the threshold. The state and covariance stay at the original first epoch. Inspect `result.rejectedObservation` to see which input was excluded. Use `solve({ outlierSigma: Infinity })` to retain every observation. A maneuver or model mismatch can also produce a large residual. Review the observation and its weights before treating it as bad data.
+
+When passing fitted state vectors and their covariances to `ConjunctionAssessment`, the built-in propagators transport both covariances to closest approach by default. For inputs already expressed at closest approach use `propagateCovariance: false`. TLE and custom propagator inputs require explicit opt-in.
+
 **Pros:**
 - Processes all observations simultaneously
 - Provides state covariance estimate
@@ -351,7 +357,7 @@ const aprioriState = new J2000(
 
 // Default force model is two-body (ForceModel().setGravity()); pass one as the third argument for more
 const blsOd = new BatchLeastSquaresOD(observations, aprioriState);
-const result = blsOd.solve({ tolerance: 1e-3, maxIter: 100 }); // tolerance on the change in weighted RMS
+const result = blsOd.solve();
 // result.state (J2000 at the first observation epoch), result.covariance, result.rms, result.converged
 // solve() throws SingularMatrixError when the observations do not determine all six state components
 
@@ -424,7 +430,7 @@ const aprioriState = new J2000(
 
 // Default force model is two-body (ForceModel().setGravity()); pass one as the third argument for more
 const lmOd = new LevenbergMarquardtOD(observations, aprioriState);
-const result = lmOd.solve({ epsilon: 1e-6, maxIterations: 50 });
+const result = lmOd.solve();
 // result.state (J2000 at the first observation epoch), result.covariance, result.rms, result.converged
 // solve() throws SingularMatrixError when the observations do not determine all six state components
 
@@ -532,3 +538,13 @@ When validating IOD results:
 - Vallado, D.A., *Fundamentals of Astrodynamics and Applications*, 4th ed., 2013
 - Gooding, R.H., "A New Procedure for Orbit Determination Based on Three Lines of Sight", Technical Report 93004, 1993
 - Curtis, H.D., *Orbital Mechanics for Engineering Students*, 3rd ed., 2014
+
+## Fitting a TLE to a TEME state
+
+`rv2tle(epoch, position, velocity)` takes a UTC Date, position in km and velocity in km/s. By default it first saves the best position fit, then fits a continuous SGP4 reference at the input time relative to the serialized epoch. The iteration limit applies separately to each fit.
+
+The fitter estimates how one printed digit in each of the six mean elements changes the residuals. It ranks nearby combinations by squared position error, squared velocity error scaled by the inverse mean angular rate, and average squared position error at 1, 6, 12, 18 and 24 hours. It checks up to eight serialized candidates with SGP4. Each of those seven errors must stay at or below the original value. The winner must also match or improve RMS and peak position error in each six-hour block sampled every five minutes.
+
+The reference assumes zero drag. An individual prediction between scoring times can get worse. The search limits rounding error relative to a fitted trajectory and cannot establish real-world forecast accuracy from a single state.
+
+Use `{ quantizationAware: false }` for the faster position-only algorithm. The original fit is also retained when the WASM backend is active, the continuous fit fails to converge, or the forecast cannot be verified. The result reports the iteration of the winning fit and the position error of the actual serialized TLE at the input time.

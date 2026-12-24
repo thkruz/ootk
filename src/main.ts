@@ -46,6 +46,8 @@ export * from './coordinate/index';
 export * from './observation/index';
 
 export * from './data/DataHandler';
+export { EarthOrientationData, defaultEarthOrientationData, type EarthOrientation } from './data/EarthOrientation';
+export type { EarthOrientationOptions } from './coordinate/iers2010';
 
 export * from './sgp4/index';
 

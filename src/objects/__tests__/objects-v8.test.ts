@@ -98,7 +98,7 @@ describe('v8: OMM epoch keeps fractional seconds (report 1.1)', () => {
     const tle = Satellite.fromTLE(omm.tle1, omm.tle2);
     // The TLE epoch is delta = (exactDoy - tleDoy) days = 0.405 ms earlier. satrec.jdsatepoch is a
     // single double (resolution 2^-31 day = 40 us near JD 2.46e6), so the stored difference
-    // equals delta only to that resolution: check it to one ulp, then use the stored value.
+    // equals delta only to that resolution. Date-based propagation retains the original day fraction.
     const deltaDays = exactDoy - tleDoy;
     const storedDeltaDays = omm.satrec.jdsatepoch - tle.satrec.jdsatepoch;
     const jdUlp = 2 ** -31;
@@ -106,9 +106,8 @@ describe('v8: OMM epoch keeps fractional seconds (report 1.1)', () => {
     expect(deltaDays * 86400).toBeCloseTo(0.000405, 6);
     expect(Math.abs(storedDeltaDays - deltaDays)).toBeLessThanOrEqual(jdUlp);
 
-    // Same elements, epochs storedDelta apart: at any date the TLE's time since epoch is
-    // storedDelta larger, so r_tle(t) = r_omm(t) + v storedDelta + O(a dt^2) (~1e-9 km).
-    const deltaS = storedDeltaDays * 86400;
+    // Same elements, so the first-order position difference is velocity times the epoch offset.
+    const deltaS = deltaDays * 86400;
     const date = new Date(Date.UTC(2024, 0, 13, 2, 30, 0));
     const a = omm.eci(date)!;
     const b = tle.eci(date)!;
@@ -252,7 +251,8 @@ describe('v8: Satellite.rae against an independent topocentric computation', () 
     // equinoxes (~1 arcsec) plus polar motion (~0.3 arcsec): tens of meters at this range.
     expect(el).toBeGreaterThan(10);
     expect(Math.abs(rae.rng - rng)).toBeLessThan(1e-6);
-    expect(Math.abs(rae.az - az)).toBeLessThan(1e-6);
+    // The site is due south of the satellite, so rounding can put azimuth on either side of north.
+    expect(Math.abs(((rae.az - az + 540) % 360) - 180)).toBeLessThan(1e-6);
     expect(Math.abs(rae.el - el)).toBeLessThan(1e-6);
   });
 });

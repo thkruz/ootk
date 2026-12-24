@@ -41,7 +41,7 @@ interface WalkerPatternResult_ {
  * - T total satellites distributed across P orbital planes
  * - All planes at the same inclination
  * - Equal spacing between adjacent orbital planes in RAAN (360°/P)
- * - Equal spacing between satellites within each plane (360°/(T/P))
+ * - Equal true anomaly spacing within each plane (360°/(T/P))
  * - A phasing parameter F that defines relative phase offset between adjacent planes
  *
  * The notation is typically "T/P/F" (e.g., "24/3/1" means 24 satellites, 3 planes, phasing factor 1).
@@ -75,7 +75,11 @@ export class ConstellationGenerator {
    *
    * A Walker Delta constellation distributes satellites evenly across multiple
    * orbital planes at the same inclination. The phasing factor determines the
-   * relative angular offset between satellites in adjacent planes.
+   * relative angular offset between satellites in adjacent planes. Both offsets
+   * are in true anomaly at the epoch, with eccentricity 0.0001. The resulting
+   * TLE mean anomalies differ from a grid spaced uniformly in time. SGP4
+   * propagation also includes perturbations, so realized positions can differ
+   * from the nominal Keplerian slots.
    *
    * @param altitude - Orbital altitude in kilometers above the WGS84 equatorial radius (6378.137 km), the same convention as `Tle` apogee and perigee altitudes
    * @param inclination - Orbital inclination in degrees (0-180)

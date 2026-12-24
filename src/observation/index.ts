@@ -29,3 +29,29 @@ export { RadecGeocentric } from './RadecGeocentric';
 export { RadecTopocentric } from './RadecTopocentric';
 export { RAE } from './RAE';
 
+export { oneWayObservation, type OneWayObservation } from './OneWayObservation';
+export { twoWayRadarObservation, type TwoWayRadarObservation } from './TwoWayRadarObservation';
+export { opticalRefraction, troposphericDelay, type StationWeather } from './Atmosphere';
+export { countDoppler, type CountDoppler } from './CountDoppler';
+export { earthShapiroDelay } from './Shapiro';
+export { klobucharDelay, type KlobucharModel, type IonosphericDelay } from './Ionosphere';
+export type { SignalOptions } from './signalLeg';
+
+export { radioRefractiveIndex, type RadioProfile } from './RadioProfile';
+export { traceRadioPaths, type RadioPath, type RadioPaths } from './RadioRay';
+export { traceRadioRay, traceRadioRayFromRae, type RadioRayOptions, type RadioRay } from './RadioRay';
+export { createMeasuredRadioProfile, type MeasuredRadioProfile, type RadioWeatherSample } from './MeasuredRadioProfile';
+export { analyzeRadioLaunch, detectRadioDucts, type RadioDuct, type RadioLaunch } from './RadioDuct';
+export { checkRadioPathTerrain, checkRadioTerrain, type TerrainSample, type RadioTerrainResult } from './RadioTerrain';
+export { parseIgraSounding, validateTerrainSampling, type IgraOptions, type IgraSounding } from './RadioData';
+export {
+  fresnelRadiusKm, knifeEdgeLossDb, radioKnifeEdge, radioFresnelClearance,
+  type RadioKnifeEdge, type RadioFresnelClearance,
+} from './RadioDiffraction';
+export { radioPhaseSensitivity, type RadioPhaseSensitivity, type RadioUncertainty } from './RadioSensitivity';
+export {
+  doubleKnifeEdge, grazingScreenLossDb, type DoubleKnifeEdgeOptions, type DoubleKnifeEdgeResult,
+} from './RadioMultiEdge';
+export { radioInterference, type RadioContribution, type RadioInterference } from './RadioInterference';
+export { radioEnsemble, type RadioEnsemble, type RadioPerturbation } from './RadioEnsemble';
+export { radioSpreading, type RadioSpreading } from './RadioSpreading';

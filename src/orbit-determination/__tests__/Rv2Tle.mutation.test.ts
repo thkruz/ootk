@@ -1,5 +1,6 @@
 import { Tle } from '../../coordinate/Tle';
 import { Sgp4 } from '../../main';
+import { EpochUTC } from '../../time';
 import { rv2tle, RvVector } from '../Rv2Tle';
 
 const l1 = '1 25544U 98067A   25019.50000000  .00016717  00000-0  10270-3 0  9005';
@@ -13,7 +14,7 @@ const stateAt = (min: number): { time: Date; position: RvVector; velocity: RvVec
 const refit = (r: { tle1: string; tle2: string }, time: Date): RvVector => {
   const t = new Tle(r.tle1 as never, r.tle2 as never);
 
-  return Sgp4.propagate(Sgp4.createSatrec(r.tle1, r.tle2), (time.getTime() - t.epoch.toDateTime().getTime()) / 60_000).position as RvVector;
+  return Sgp4.propagate(Sgp4.createSatrec(r.tle1, r.tle2), EpochUTC.fromDateTime(time).difference(t.epoch) / 60).position as RvVector;
 };
 
 describe('rv2tle mutation targets', () => {

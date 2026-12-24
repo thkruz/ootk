@@ -215,7 +215,13 @@ console.log(state.position.magnitude());
 
 **Type:** Numerical (Adaptive step)
 
-8th-order Runge-Kutta method with embedded 9th-order error estimation. The highest-order propagator available, providing maximum accuracy.
+Each step computes both eighth- and ninth-order estimates. By default the propagator advances with the ninth-order state for gravity (including harmonics and third bodies) and solar radiation pressure. Drag or an active thrust model selects eighth order. The choice follows changes to the force model. To pin either order at the default tolerance of `1e-9`, pass the fourth constructor argument.
+
+```typescript
+const solver = new RungeKutta89Propagator(initialState, forceModel, undefined, { advancementOrder: 9 });
+```
+
+Both modes use the distance between the two estimates for step control. The controller exponent stays at 1/9. Read `solver.advancementOrder` to check the selected solution. Ninth order can reduce energy drift on smooth orbits. With solar radiation pressure, both adaptive propagators retry steps longer than one second when illumination changes or either endpoint lies in partial shadow. For fully sunlit endpoints, they also check for a grazing eclipse at the estimated closest approach to the Sun–Earth axis. The check uses cubic Hermite interpolation and works in both time directions. This interior estimate can miss very narrow contacts.
 
 **Pros:**
 
@@ -274,7 +280,8 @@ console.log(state.position.magnitude());
 All propagators share these capabilities from the base `Propagator` class:
 
 - **`propagate(epoch)`** - Propagate to an `EpochUTC` and return a `J2000` state (km, km/s)
-- **`ephemeris(start, stop, interval?)`** - Sample from `start` to `stop` every `interval` seconds (default 60; the last sample is exactly at `stop`) and return a `VerletBlendInterpolator`
+- **`ephemeris(start, stop, interval?, options?)`** samples every 60 seconds by default and always includes the exact stop for a forward interval. The result is a `VerletBlendInterpolator`.
+  Set `{ paddingSamples: 5 }` to propagate five additional samples on each side before calling `.toLagrange(10)`. This reduces one-sided interpolation near the requested boundaries. The returned window includes the extra samples and the propagator ends at the last padded epoch. By default, Kepler ephemerides on a uniform grid add five internal samples per side when converted with `.toLagrange(10)`. This leaves the requested window and propagator state unchanged. Set `paddingSamples: 0` to disable this behavior. Other propagators require explicit padding. Use it only where the trajectory is valid and smooth across the extended window. Reduce the sampling interval for rapidly changing motion.
 - **`maneuver(thrust, interval?)`** / **`ephemerisManeuver(start, finish, maneuvers, interval?)`** - Apply `Thrust` maneuvers (`Sgp4Propagator` cannot)
 - **`checkpoint()` / `restore(index)` / `clearCheckpoints()`** - Save and restore propagator state
 - **`reset()`** - Reset to initial state
@@ -296,3 +303,9 @@ All propagators share these capabilities from the base `Propagator` class:
 5. **Maximum accuracy required?** Use `RungeKutta89Propagator`
 
 6. **Need fixed output intervals?** Use `RungeKutta4Propagator` or use `ephemeris()` with any propagator
+
+### Interpolating maneuvers
+
+When the window includes a maneuver, `ephemerisManeuver` uses separate quintic Hermite segments. Each segment matches position, velocity and acceleration at both ends. An exact impulse time returns the post-burn state. A query just before it uses the incoming velocity. Numerical propagators include thrust in the acceleration during finite burns. Kepler continues to model each burn as an impulse at its center.
+
+The public ephemeris keeps the requested output spacing with additional event samples. Interpolation caches internal samples at most 60 seconds apart, so wide output spacing can increase memory and propagation work compared with the previous implementation. `getCachedState` can return an internal sample or an incoming state. Use `interpolate` on the returned object to retain these boundaries. Converting its public samples to a single cubic spline or Lagrange polynomial loses the velocity discontinuities.

@@ -1,9 +1,10 @@
 import { ClassicalElements, EpochUTC, J2000, Kilometers, KilometersPerSecond, Radians, TEME, Vector3D } from '../../main';
 describe('TEME', () => {
+  let original: J2000;
   let stateVector: TEME;
 
   beforeEach(() => {
-    stateVector = new J2000(
+    original = new J2000(
       EpochUTC.fromDateTime(new Date(1705109326817)),
       new Vector3D(1538.223335842895 as Kilometers, 5102.261204021967 as Kilometers, 4432.634965003577 as Kilometers),
       new Vector3D(
@@ -11,7 +12,8 @@ describe('TEME', () => {
         0.6516718453998644 as KilometersPerSecond,
         1.7933882499861993 as KilometersPerSecond,
       ),
-    ).toTEME();
+    );
+    stateVector = original.toTEME();
   });
 
   // name
@@ -43,6 +45,10 @@ describe('TEME', () => {
 
   // toJ2000
   it('should convert the TEME coordinates to J2000 coordinates', () => {
-    expect(stateVector.toJ2000()).toMatchSnapshot();
+    const recovered = stateVector.toJ2000();
+
+    expect(recovered.epoch).toEqual(original.epoch);
+    expect(recovered.position.distance(original.position)).toBeLessThan(1e-10);
+    expect(recovered.velocity.distance(original.velocity)).toBeLessThan(1e-13);
   });
 });

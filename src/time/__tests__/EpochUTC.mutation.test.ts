@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { EpochUTC, Seconds } from '../../main';
 
 const DEG = 180 / Math.PI;
@@ -50,13 +50,13 @@ describe('EpochUTC GMST mutation hardening', () => {
     }
   });
 
-  it('returns exactly zero (not a full turn) when the sidereal seconds are exactly zero', () => {
-    // t found by bisection over doubles so that the stored polynomial evaluates to exactly 0 s.
-    const e = new EpochUTC(946728000 as Seconds);
+  it('wraps at the sidereal day boundary between adjacent POSIX doubles', () => {
+    // ERFA gmst82 on the two instants straddling the wrap.
+    const before = new EpochUTC(946747037.3291086 as Seconds);
+    const after = new EpochUTC(946747037.3291087 as Seconds);
 
-    vi.spyOn(e, 'toJulianCenturies').mockReturnValue(-0.000021271187106184736);
-    expect(e.gmstAngle()).toBe(0);
-    expect(e.gmstAngleDegrees()).toBe(0);
+    expect(before.gmstAngle()).toBeCloseTo(6.283185307177873, 12);
+    expect(after.gmstAngle()).toBeCloseTo(6.979920371329838e-12, 12);
   });
 });
 

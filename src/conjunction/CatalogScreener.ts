@@ -50,6 +50,8 @@ export interface CatalogScreeningOptions {
   searchStepSize?: Seconds;
   /** TCA tolerance in seconds (default: 0.001s) */
   tcaTolerance?: Seconds;
+  /** Refine each candidate TCA using relative motion (default true). */
+  refineTca?: boolean;
   /** Use high-fidelity propagation (RungeKutta89 instead of SGP4) */
   useHighFidelity?: boolean;
   /** Force model for high-fidelity propagation */
@@ -176,6 +178,7 @@ export class CatalogScreener {
           endTime: options.endTime,
           searchStepSize: options.searchStepSize,
           tcaTolerance: options.tcaTolerance,
+          refineTca: options.refineTca,
           useHighFidelity: options.useHighFidelity,
           forceModel: options.forceModel,
           tcaSearchMode: options.tcaSearchMode,
@@ -280,6 +283,7 @@ export class CatalogScreener {
             endTime: options.endTime,
             searchStepSize: options.searchStepSize,
             tcaTolerance: options.tcaTolerance,
+            refineTca: options.refineTca,
             useHighFidelity: options.useHighFidelity,
             forceModel: options.forceModel,
             tcaSearchMode: options.tcaSearchMode,

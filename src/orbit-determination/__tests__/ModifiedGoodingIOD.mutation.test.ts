@@ -150,12 +150,29 @@ describe('ModifiedGoodingIOD recovers a known GEO orbit from angles only', () =>
     expect(sol.position.subtract(truth.propagate(sol.epoch).position).magnitude()).toBeLessThan(5);
   });
 
-  it('a tight tolerance is at least as accurate as a loose one', () => {
-    const err = (s: ReturnType<ModifiedGoodingIOD['solve']>) => s.position.subtract(truth.propagate(s.epoch).position).magnitude();
-    const loose = withPerturbedSeed(() => new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { tolerance: 10 }));
-    const tight = withPerturbedSeed(() => new ModifiedGoodingIOD().solve(obs, 42_000 as Kilometers, 42_000 as Kilometers, { tolerance: 1e-9 }));
+  const fit = (observations: ObservationOptical[], tolerance: number) => withPerturbedSeed(() =>
+    new ModifiedGoodingIOD().solve(observations, 42_000 as Kilometers, 42_000 as Kilometers, { tolerance }));
 
-    // a tolerance of 10 stops on the displaced seed (about 27 km off); 1e-9 converges to about 3.8 km
-    expect(err(tight)).toBeLessThan(err(loose) - 10);
+  it('a tight tolerance improves the angular fit over ten minutes', () => {
+    // The short arc constrains direction much better than range. Check the objective
+    // independently by propagating the recovered elements analytically.
+    const residual = (solution: J2000) => {
+      const orbit = new KeplerPropagator(solution.toClassicalElements());
+
+      return obs.reduce((sum, { epoch, site, observation }) => {
+        const predicted = RadecTopocentric.fromStateVector(orbit.propagate(epoch), site);
+
+        return sum + observation.lineOfSight().angle(predicted.lineOfSight());
+      }, 0);
+    };
+
+    expect(residual(fit(obs, 1e-9))).toBeLessThan(residual(fit(obs, 10)) / 100);
+  });
+
+  it('a tight tolerance improves the recovered position over thirty minutes', () => {
+    const longerArc = [0, 15, 30].map(obsAt);
+    const err = (s: J2000) => s.position.subtract(truth.propagate(s.epoch).position).magnitude();
+
+    expect(err(fit(longerArc, 1e-9))).toBeLessThan(err(fit(longerArc, 10)) - 10);
   });
 });

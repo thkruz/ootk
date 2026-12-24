@@ -227,23 +227,28 @@ export function swathWidthFromFov(fovRad: number, altKm: number): number {
  * sub-satellite point: with R the WGS84 geocentric radius there, r the satellite distance and
  * lambda = width / (2 * {@link SWATH_MEAN_EARTH_RADIUS_KM}) the central half-angle of the swath
  * (the same sphere convention as {@link fovFromSwathWidth}), the half-angle is
- * atan2(sin lambda, r / R - cos lambda). A swath past the horizon returns an angle beyond it,
- * which {@link crossTrackEdgesInto} clamps.
+ * atan2(sin lambda, r / R - cos lambda). Wider requests saturate at the local horizon
+ * before {@link crossTrackEdgesInto} applies its safety margin.
  *
  * @param rx - Satellite position x (km, ECEF or TEME: the ellipsoid is symmetric about z)
  * @param ry - Satellite position y (km)
  * @param rz - Satellite position z (km)
  * @param widthKm - Ground swath width (km)
- * @returns Look half-angle in radians, or NaN for a negative width or a position inside the Earth
+ * @returns Look half-angle in radians, or NaN for a negative or non-finite width or a position on or inside the Earth
  */
 export function lookHalfAngleForSwathWidth(rx: number, ry: number, rz: number, widthKm: number): Radians {
   const rMag = Math.sqrt(rx * rx + ry * ry + rz * rz);
   const rLocal = localRadiusKm(geodeticLatitudeRad(rx, ry, rz));
 
-  if (!(widthKm >= 0) || !(rMag > rLocal)) {
+  if (!Number.isFinite(widthKm) || widthKm < 0 || !(rMag > rLocal)) {
     return Number.NaN as Radians;
   }
   const lam = widthKm / (2 * SWATH_MEAN_EARTH_RADIUS_KM);
+
+  // Beyond tangency the requested point is hidden and atan2 would turn back toward nadir.
+  if (lam >= Math.acos(rLocal / rMag)) {
+    return Math.asin(rLocal / rMag) as Radians;
+  }
 
   return Math.atan2(Math.sin(lam), rMag / rLocal - Math.cos(lam)) as Radians;
 }

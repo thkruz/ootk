@@ -98,12 +98,11 @@ describe('ITRF.toGeodetic on the polar axis', () => {
   // WGS-84 closed form: on the polar axis lat = +/-90 deg and h = |z| - b, b = a (1 - f).
   it.each([7000, -7000, 6356.7523142, -6356.7523142, 100])('z = %s km gives lat = sign(z) 90 deg and h = |z| - b', (z) => {
     const geo = new ITRF(epoch, new Vector3D(km(0), km(0), km(z)), new Vector3D(kms(0), kms(0), kms(0))).toGeodetic();
-    const b = 6378.1363 * (1 - 1 / 298.257223563); // Earth.radiusEquator and Earth.flattening
+    const b = 6378.137 * (1 - 1 / 298.257223563);
 
     expect(geo.lat).toBe((Math.sign(z) * Math.PI) / 2);
     expect(geo.alt).toBeCloseTo(Math.abs(z) - b, 9);
-    // Within 1 m of the WGS-84 polar radius 6356.7523142 km (ootk's a is 6378.1363, not 6378.137).
-    expect(Math.abs(Math.abs(z) - geo.alt - 6356.7523142)).toBeLessThan(1e-3);
+    expect(Math.abs(Math.abs(z) - geo.alt - 6356.752314245179)).toBeLessThan(1e-6);
   });
 
   it('agrees with Geodetic.toITRF round trip near the pole (1 m off the axis)', () => {

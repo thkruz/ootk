@@ -30,6 +30,26 @@ MEAN_MOTION_DOT = 0.00001506
 MEAN_MOTION_DDOT = 0
 `;
 
+  it.each([
+    ['2rev/d**2', '6rev/d**3', 12, -18],
+    ['rev/day**2', 'rev/day**3', 6, -3],
+    ['rev/day2', 'rev/day3', 12, -18],
+  ])('normalizes [%s] and [%s] to TLE coefficients', (dot, ddot, first, second) => {
+    const text = sampleSgp4Omm.replace('0.00001506', `12 [${dot}]`).replace('DDOT = 0', `DDOT = -18 [${ddot}]`);
+    const tle = OmmParser.parse(text).tleParameters!;
+
+    expect(tle.MEAN_MOTION_DOT).toBe(first);
+    expect(tle.MEAN_MOTION_DDOT).toBe(second);
+  });
+
+  it.each(['51 [km]', '51junk [deg]', '51 [deg] junk', '51 [deg] [deg]'])('rejects invalid inclination %s', (value) => {
+    expect(() => OmmParser.parse(sampleSgp4Omm.replace('51.6461', value))).toThrow(/INCLINATION/u);
+  });
+
+  it('rejects an incompatible unit on an optional field', () => {
+    expect(() => OmmParser.parse(sampleSgp4Omm.replace('0.000036771', '1 [deg]'))).toThrow(/BSTAR/u);
+  });
+
   const sampleDsstOmm = `CCSDS_OMM_VERS = 3.0
 CREATION_DATE = 2024-02-01T00:00:00
 ORIGINATOR = CNES
@@ -155,6 +175,16 @@ USER_DEFINED_ATMOSPHERIC_MODEL = NRLMSISE-00
       expect(result.meanElements.MEAN_MOTION).toBeUndefined();
       expect(result.meanElements.GM).toBe(398600.4418);
       expect(result.tleParameters).toBeUndefined();
+    });
+
+    it('checks the dimensions of position, mixed and velocity covariance entries', () => {
+      const text = fullOmmWithCovariance
+        .replace('3.331349476038534e-04', '1 [km**2]')
+        .replace('-3.349365033922630e-07', '-2 [km**2/s]')
+        .replace('4.296022805587290e-10', '5 [km**2/s**2]');
+
+      expect(OmmParser.parse(text).covarianceMatrix).toMatchObject({ CX_X: 1, CX_DOT_X: -2, CX_DOT_X_DOT: 5 });
+      expect(() => OmmParser.parse(text.replace('[km**2/s]', '[km**2]'))).toThrow(/CX_DOT_X/u);
     });
 
     it('should parse full OMM with covariance matrix', () => {

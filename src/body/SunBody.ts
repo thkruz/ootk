@@ -135,6 +135,11 @@ export class SunBody extends CelestialBody {
     return this.geoVectorToKm(Body.Sun, date);
   }
 
+  /** Simultaneous geocentric J2000 position in km for gravity, without light time or aberration. */
+  eciGeometric(date: Date = new Date()): Vector3D<Kilometers> {
+    return this.helioVectorToKm(Body.Earth, date).negate();
+  }
+
   /**
    * Gets the Sun's apparent position (corrected for light travel time and aberration).
    *
@@ -224,9 +229,8 @@ export class SunBody extends CelestialBody {
   /**
    * Determines if a satellite is in Earth's shadow.
    *
-   * The test is a cylinder-plus-cone that tracks the umbra boundary closely (within ~0.01 deg
-   * of the `lightingRatio` umbra edge in LEO); a satellite in the penumbra counts as lit. Use
-   * {@link lightingRatio} when partial illumination matters.
+   * Uses the apparent Sun and the same finite-distance umbra as {@link lightingRatio}.
+   * Partial and annular eclipses count as lit.
    * @param epoch - The epoch for the calculation
    * @param satPos - The satellite's position in J2000 (the frame of `eci()`), km; a TEME
    * position from `Satellite.eci()` is ~0.3 deg off in 2026
@@ -252,25 +256,7 @@ export class SunBody extends CelestialBody {
    * @returns True if satellite is in shadow (eclipse)
    */
   shadow(epoch: EpochUTC, satPos: Vector3D<Kilometers>): boolean {
-    // Scaled space (CesiumJS): stretch z by a/b so the WGS84 ellipsoid becomes a sphere of radius a,
-    // then use the cylinder/penumbra model against that sphere.
-    const sunPos = SunBody.toScaledSpace_(this.eciApparent(epoch.toDateTime()));
-    const scaledSat = SunBody.toScaledSpace_(satPos);
-    let inShadow = false;
-
-    if (sunPos.dot(scaledSat) < 0) {
-      const angle = sunPos.angle(scaledSat);
-      const r = scaledSat.magnitude();
-      const satHoriz = r * Math.cos(angle);
-      const satVert = r * Math.sin(angle);
-      const penVert = WGS84_A + Math.tan(SunBody.PENUMBRA_ANGLE) * satHoriz;
-
-      if (satVert <= penVert) {
-        inShadow = true;
-      }
-    }
-
-    return inShadow;
+    return this.lightingRatio(satPos, this.eciApparent(epoch.toDateTime())) === 0;
   }
 
   /** Stretches z by a/b so the WGS84 ellipsoid becomes a sphere of radius WGS84_A. The angles measured in this space are an approximation (the stretch distorts them by order
@@ -298,6 +284,18 @@ export class SunBody extends CelestialBody {
     ];
   }
 
+  /** Area of a unit circle segment subtending twice the given angle. */
+  private static segmentArea_(angle: number): number {
+    if (angle < 0.05) {
+      // At contact the linear terms cancel. Expand angle - sin(2 * angle) / 2 through angle^9.
+      const x = angle * angle;
+
+      return angle * x * (2 / 3 - x * (2 / 15 - x * (4 / 315 - x * 2 / 2835)));
+    }
+
+    return angle - Math.sin(2 * angle) / 2;
+  }
+
   /**
    * Calculates the lighting ratio for a satellite position.
    *
@@ -319,34 +317,35 @@ export class SunBody extends CelestialBody {
   lightingRatio(satPos: Vector3D<Kilometers>, sunPos: Vector3D<Kilometers>): number {
     const [sunSatAngle, aCent, aSun] = this.eclipseAngles(satPos, sunPos);
 
-    if (sunSatAngle - aCent - aSun >= -1e-10) {
+    const sum = aCent + aSun;
+    const difference = aCent - aSun;
+
+    if (sunSatAngle >= sum) {
       return 1.0;
     }
-    if (sunSatAngle <= aCent - aSun + 1e-10) {
+    if (sunSatAngle <= difference) {
       return 0.0;
     }
-    if (sunSatAngle <= aSun - aCent + 1e-10) {
+    const areaRatio = (aCent / aSun) ** 2;
+
+    if (sunSatAngle <= -difference) {
       // Annular: the whole Earth disk is in front of the solar disk.
-      return 1.0 - (aCent * aCent) / (aSun * aSun);
+      return 1 - areaRatio;
     }
 
-    // Partial overlap: a1, a2 are the distances from the Sun and Earth disk centres to the
-    // common chord; p1 + p2 is the overlap area (circle-segment areas).
-    const ssa2 = sunSatAngle * sunSatAngle;
-    const ssaInv = 1.0 / (2.0 * sunSatAngle);
-    const ac2 = aCent * aCent;
-    const as2 = aSun * aSun;
-    const acAsDiff = ac2 - as2;
-    const a1 = (ssa2 - acAsDiff) * ssaInv;
-    const a2 = (ssa2 + acAsDiff) * ssaInv;
-    const asr1 = Math.min(1, Math.max(-1, a1 / aSun));
-    const asr2 = Math.max(0, as2 - a1 * a1);
-    const acr1 = Math.min(1, Math.max(-1, a2 / aCent));
-    const acr2 = Math.max(0, ac2 - a2 * a2);
-    const p1 = as2 * Math.acos(asr1) - a1 * Math.sqrt(asr2);
-    const p2 = ac2 * Math.acos(acr1) - a2 * Math.sqrt(acr2);
+    // Triangle formed by the centres and one limb intersection. The half-angle
+    // formulas retain the small contact distances that acos loses near tangency.
+    const outer = sum - sunSatAngle;
+    const inner = sunSatAngle - difference;
+    const opposite = sunSatAngle + difference;
+    const perimeter = sum + sunSatAngle;
+    const visibleSun = 2 * Math.atan(Math.sqrt((inner * perimeter) / (outer * opposite)));
+    const earth = 2 * Math.atan(Math.sqrt((inner * outer) / (opposite * perimeter)));
 
-    return 1.0 - (p1 + p2) / (Math.PI * as2);
+    // Compute the visible crescent directly to avoid subtracting nearly equal disks at umbra entry.
+    const visible = SunBody.segmentArea_(visibleSun) - areaRatio * SunBody.segmentArea_(earth);
+
+    return Math.min(1, Math.max(0, 1 - areaRatio, visible / Math.PI));
   }
 
   /**

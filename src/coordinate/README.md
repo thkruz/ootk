@@ -189,7 +189,35 @@ console.log(`Lat: ${geodetic.latDeg}°, Lon: ${geodetic.lonDeg}°, Alt: ${geodet
 
 ---
 
+#### Optional legacy Earth orientation
+
+Direct corrections select the legacy IAU 1976/1980 model. For the default IERS 2010 model use the eop option described below. Pass observed values for the UTC instant of the state. The example uses IERS 20 C04 at MJD 57754. Replace these values for any other epoch.
+
+```typescript
+import { type EarthOrientationOptions, type J2000 } from 'ootk';
+
+// Input state at 2017-01-01T00:00:00Z
+function convert(state: J2000) {
+  const eop: EarthOrientationOptions = {
+    dut1Seconds: 0.591287, // UT1 minus UTC
+    xpArcsec: 0.080549,    // Greenwich meridian
+    ypArcsec: 0.263128,    // 90 degrees west
+  };
+  const fixed = state.toITRF(eop);
+  const inertial = fixed.toJ2000(eop);
+  return { fixed, inertial };
+}
+```
+
+Each field is optional and defaults to zero. Supply the same values on the inverse conversion. States retain their original epoch and do not store the options. Callers supply or interpolate the observations. Take account of leap steps in UT1−UTC when interpolating.
+
+The same options work with `ITRF.rotateToJ2000(vector, epoch, eop)`, `Satellite.toITRF(date, eop)`, `Satellite.toGeodetic(date, eop)`, `EphemerisSatellite.toITRF(date, eop)`, `GroundObject.toJ2000(date, eop)` and `DynamicGroundObject.getJ2000(date, eop)`. They apply to that conversion only. The fast `ecef()` and `lla()` methods and OEM import behavior are unchanged.
+
+UT1 adjusts sidereal rotation. TT still drives precession and nutation. Polar motion rotates both position and velocity after the Earth-spin velocity correction. The model uses constant spin, zero TIO locator s′ and no pole rates, celestial pole offsets or length-of-day corrections.
+
 ### Geodetic
+
+`Geodetic.toITRF()`, `ITRF.toGeodetic()` and `lla2ecef()` use WGS84 (6378.137 km, inverse flattening 298.257223563). `ITRF.height` and `ITRF.alt` measure radial height. For ellipsoidal height along the surface normal use `ITRF.toGeodetic().alt`. Gravity and perturbations retain their model reference radius of 6378.1363 km.
 
 **Geodetic** coordinates represent positions on or near Earth's surface using latitude, longitude, and altitude.
 
@@ -197,7 +225,7 @@ console.log(`Lat: ${geodetic.latDeg}°, Lon: ${geodetic.lonDeg}°, Alt: ${geodet
 
 - **Latitude**: Angle from equatorial plane (-90° to +90°)
 - **Longitude**: Angle from prime meridian (-180° to +180°)
-- **Altitude**: Height above the WGS84 reference ellipsoid
+- **Altitude**: Height above the reference ellipsoid used for the conversion
 
 #### When to Use
 
@@ -216,7 +244,7 @@ import { Degrees, EpochUTC, Geodetic, Kilometers } from 'ootk';
 const groundStation = Geodetic.fromDegrees(
   41.754785 as Degrees, // latitude
   -70.539151 as Degrees, // longitude
-  0.060966 as Kilometers, // altitude above the WGS84 ellipsoid
+  0.060966 as Kilometers, // ellipsoidal height
 );
 
 // Convert to ITRF for calculations (an Earth-fixed state needs an epoch)
@@ -775,7 +803,7 @@ const lla = satellite.lla(date); // lat/lon in degrees, alt in km
 - No polar motion, and UTC stands in for UT1
 - Faster: one rotation
 
-#### Precise (Full IAU transformation)
+#### Precise (IERS 2010)
 
 ```typescript
 import { Satellite, TleLine1, TleLine2 } from 'ootk';
@@ -786,15 +814,35 @@ const satellite = new Satellite({
 });
 const date = new Date('2024-01-28T13:00:00Z');
 
-// TEME -> J2000 -> ITRF, through the IAU 1976/1980 precession and nutation matrices
+// TEME -> J2000 -> ITRF with the default Earth orientation data
 const itrf = satellite.toITRF(date);
 const geodetic = satellite.toGeodetic(date);
 ```
 
-- Transformation chain: TEME → J2000 → ITRF (IAU 1976 precession, the full 106-term IAU 1980 nutation, GAST)
-- Also no polar motion (so the result is strictly PEF rather than ITRF) and no UT1-UTC correction
-- In practice the two paths agree closely: for the ISS example above, `ecef()` and `toITRF()` differ by 2.4 cm and `lla()` and `toGeodetic()` by under 1 m in altitude. Both are limited by the missing UT1-UTC (up to 0.9 s, about 420 m along the equator) and polar motion (about 10 m), not by the choice of path
-- Use it when you need `J2000`/`ITRF` objects to feed other ootk APIs
+The default J2000 ↔ ITRF transform uses IERS Conventions 2010, chapter 5, with daily Earth orientation parameters (EOP). J2000 means EME2000. The rotation includes frame bias, the celestial intermediate pole and origin, UT1 Earth rotation angle and polar motion. Velocity transport uses the pole direction and excess length of day. This is the simple EOP model, without subdaily tidal corrections. The TEME ↔ J2000 conversion retains its existing equinox convention.
+
+The bundled [USNO finals2000A](https://maia.usno.navy.mil/ser7/finals2000A.all) snapshot spans 1973-01-02 through 2027-12-24 00:00 UTC. It includes published forecasts. The UT1 and terrestrial pole predictions start on 2026-12-18, and celestial pole predictions start earlier. A sample has `predicted: true` if a forecast contributes to interpolation. Missing celestial offsets use zero. Missing length of day is estimated from the local rate of UT1. The library makes no network requests.
+
+Outside the table, the default keeps the IERS 2010 rotation with UT1 approximated by UTC and the other corrections set to zero. The resulting position can change abruptly at a coverage boundary. Pass an explicit table to require coverage. The transform throws a RangeError if that table has no data for the epoch.
+
+```typescript
+import { defaultEarthOrientationData, EarthOrientationData, J2000 } from 'ootk';
+
+function withBulletin(state: J2000, bulletin: string) {
+  const eop = EarthOrientationData.fromFinals2000A(bulletin);
+  const fixed = state.toITRF({ eop });
+  return fixed.toJ2000({ eop });
+}
+
+function inspect(state: J2000) {
+  const sample = defaultEarthOrientationData.at(state.epoch);
+  const fixed = state.toITRF();
+  const legacy = state.toITRF({ model: 'legacy' });
+  return { sample, fixed, legacy };
+}
+```
+
+The same options work with `ITRF.rotateToJ2000(vector, epoch, options)` and `satellite.toITRF(date, options)`. For a single epoch, `eop` may instead be a record with `dut1` and `lod` in seconds and `xp`, `yp`, `dx` and `dy` in radians. Pass the same options in both directions. The legacy model uses IAU 1976/1980 and UTC-based GAST with no polar motion. The fast TEME methods `Satellite.ecef()`, `lla()` and `rae()` continue to use GMST only.
 
 ### Low-Level Transform Functions
 
@@ -832,7 +880,7 @@ For `J2000`/`ITRF` state objects, use the class methods (`J2000.toITRF()`, `ITRF
 │    Geodetic (lat/lon/alt)                                      │
 └────────────────────────────────────────────────────────────────┘
 
-GMST PATH (faster, agrees with the path above to centimetres in position):
+GMST PATH (simplified TEME to PEF):
   satellite.eci() ──► TEME ──► ecef() ──► PEF ──► lla() ──► Geodetic
                            (GMST rotation)
 ```

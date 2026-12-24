@@ -15,6 +15,7 @@
  * Orbital Object ToolKit. If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { gcrfToEme2000 } from '../coordinate/iers2010';
 import { ITRF } from '../coordinate/ITRF';
 import { J2000 } from '../coordinate/J2000';
 import { RelativeState } from '../coordinate/RelativeState';
@@ -254,10 +255,9 @@ export class CdmParser {
   /**
    * Build a J2000 state from a CDM object's state vector, honouring its REF_FRAME.
    *
-   * CCSDS 508.0-B-1 Table 3-3 allows EME2000, GCRF and ITRF. EME2000, J2000, GCRF and ICRF are
-   * used as J2000 (the frame-bias offset between them is about 23 mas, under 1 m at GEO). ITRF
-   * states (as in 18 SDS CDMs) and TEME states are rotated to J2000. A missing REF_FRAME is
-   * read as EME2000.
+   * CCSDS 508.0-B-1 Table 3-3 allows EME2000, GCRF and ITRF. J2000 and a missing REF_FRAME
+   * mean EME2000. GCRF and the geocentric ICRF alias use the IAU 2000 frame bias for both
+   * position and velocity. ITRF and TEME states are also rotated to J2000.
    * @param tca Time of closest approach (the state epoch).
    * @param data The object's state data (km, km/s).
    * @param refFrame The object's REF_FRAME value.
@@ -269,8 +269,11 @@ export class CdmParser {
     const velocity = new Vector3D(data.X_DOT, data.Y_DOT, data.Z_DOT);
     const frame = (refFrame ?? 'EME2000').trim().toUpperCase();
 
-    if (frame === 'EME2000' || frame === 'J2000' || frame === 'GCRF' || frame === 'ICRF') {
+    if (frame === 'EME2000' || frame === 'J2000') {
       return new J2000(tca, position, velocity);
+    }
+    if (frame === 'GCRF' || frame === 'ICRF') {
+      return new J2000(tca, gcrfToEme2000(position), gcrfToEme2000(velocity));
     }
     if (frame.startsWith('ITRF')) {
       return new ITRF(tca, position, velocity).toJ2000();

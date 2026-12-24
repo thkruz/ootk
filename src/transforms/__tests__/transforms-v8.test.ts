@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { azel2uv, calcInertAz, Degrees, eci2lla, jday, Kilometers, lla2ecef, Radians, TemeVec3 } from '../../main';
 
 // WGS-84: a = 6378.137 km, 1/f = 298.257223563, b = a (1 - f) = 6356.7523142 km (NIMA TR8350.2).
-const B_WGS84 = 6356.7523142;
+const B_WGS84 = 6378.137 * (1 - 1 / 298.257223563);
 
 describe('eci2lla on and near the polar axis', () => {
   it.each([

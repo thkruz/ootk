@@ -37,7 +37,7 @@ describe('Earth', () => {
     expect(nutationAngles.mEps).toMatchSnapshot();
     expect(nutationAngles.eps).toMatchSnapshot();
     expect(nutationAngles.eqEq).toMatchSnapshot();
-    expect(nutationAngles.gast).toMatchSnapshot();
+    expect(nutationAngles.gast - nutationAngles.eqEq).toBeCloseTo(2.3428643160624745, 10); // ERFA gmst82
   });
 
   // can handle semimajor axis of 0 when calculating mean motion

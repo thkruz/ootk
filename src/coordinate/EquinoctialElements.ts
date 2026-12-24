@@ -53,7 +53,7 @@ export class EquinoctialElements {
   p: number;
   /** The q component of the ascending node vector. */
   q: number;
-  /** The mean longitude of the orbit in radians. */
+  /** Mean longitude in radians. For hyperbolas use signed M + atan2(h, k) without wrapping. */
   lambda: Radians;
   /** The gravitational parameter of the central body in km³/s². */
   mu: number;
@@ -164,8 +164,9 @@ export class EquinoctialElements {
     const e = Math.sqrt(this.k * this.k + this.h * this.h);
     const i = Math.PI * ((1.0 - this.I) * 0.5) + 2.0 * this.I * Math.atan(Math.sqrt(this.p * this.p + this.q * this.q));
     const o = Math.atan2(this.p, this.q);
-    const w = Math.atan2(this.h, this.k) - this.I * Math.atan2(this.p, this.q);
-    const m = this.lambda - this.I * o - w;
+    const longitudeOfPeriapsis = Math.atan2(this.h, this.k);
+    const w = longitudeOfPeriapsis - this.I * o;
+    const m = this.lambda - longitudeOfPeriapsis;
     const v = newtonM(e, m).nu;
     const wrap = (angle: number): Radians => (((angle % TAU) + TAU) % TAU) as Radians;
 

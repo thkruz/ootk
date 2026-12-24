@@ -90,11 +90,13 @@ export class TwoBurnOrbitTransfer {
     const vInit = Math.sqrt(Earth.mu / rInit);
     const vFinal = Math.sqrt(Earth.mu / rFinal);
     // Speeds on the transfer ellipse at the initial and final radii
-    const vTransInit = Math.sqrt(Earth.mu * (2 / rInit - 2 / (rInit + rFinal)));
-    const vTransFinal = Math.sqrt(Earth.mu * (2 / rFinal - 2 / (rInit + rFinal)));
+    const vTransInit = vInit * Math.sqrt(2 * rFinal / (rInit + rFinal));
+    const vTransFinal = vFinal * Math.sqrt(2 * rInit / (rInit + rFinal));
     const tTrans = Math.PI * Math.sqrt((rInit + rFinal) ** 3 / (8.0 * Earth.mu)) as Seconds;
 
-    const combined = (v1: number, v2: number): number => Math.sqrt(v1 ** 2 + v2 ** 2 - 2 * v1 * v2 * Math.cos(deltaIncRad));
+    // Half-angle form of the cosine law avoids cancellation for nearly equal velocities.
+    const combined = (v1: number, v2: number): number =>
+      Math.hypot(v1 - v2, 2 * Math.sqrt(v1 * v2) * Math.sin(deltaIncRad / 2));
 
     let planeChangeBurn: PlaneChangeAssignment;
     let deltaV1: number;

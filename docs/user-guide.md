@@ -1267,6 +1267,11 @@ const times = Sun.getTimes(date, 41 as Degrees, -71 as Degrees);
 console.log(times.solarNoon.toISOString(), times.sunriseStart.toISOString());
 ```
 
+`Sun.shadow(epoch, satPos)` takes a J2000 satellite position in km. It uses the apparent Sun at the
+requested time and the same scaled WGS84 geometry as `Sun.lightingRatio`. A partial or annular
+eclipse still counts as sunlit for `AccessCalculator`. To obtain the visible fraction, pass
+`Sun.eciApparent(date)` as the second argument to `Sun.lightingRatio`.
+
 ### Moon
 
 ```typescript
@@ -1288,6 +1293,16 @@ console.log(Moon.getMoonTimes(date, observer, true));
 
 `getRightAscension` and `getDeclination` are geocentric and in J2000, the same direction as
 `eci()`; for an observer's view use `getAzEl`.
+
+`Moon.getPhase(date).next` identifies the first phase event strictly after the query and gives
+the next occurrence of each principal phase. Event times come from crossings of the Moon's
+ecliptic longitude relative to the Sun. Each event has a UTC ISO string and a Unix timestamp
+in milliseconds. Pass `next.value` back into `getPhase` to advance to the following event.
+
+`phaseValue` measures the fraction of a turn from new moon. The illuminated fraction
+`fraction` measures the lit portion of the disk seen from Earth's centre. To calculate it
+from another location, pass the observer's geocentric J2000 position in km as the second
+argument to `Moon.getIlluminationFraction`.
 
 ### Stars
 

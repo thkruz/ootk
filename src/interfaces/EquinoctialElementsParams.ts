@@ -28,6 +28,7 @@ export interface EquinoctialElementsParams {
   epoch: EpochUTC;
   h: number;
   k: number;
+  /** For hyperbolas, signed mean anomaly plus atan2(h, k), without wrapping. */
   lambda: Radians;
   a: Kilometers;
   p: number;

@@ -1,23 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`TEME > should convert the TEME coordinates to J2000 coordinates 1`] = `
-J2000 {
-  "epoch": EpochUTC {
-    "posix": 1705109326.817,
-  },
-  "position": Vector3D {
-    "x": 1538.2233358428948,
-    "y": 5102.261204021965,
-    "z": 4432.634965003576,
-  },
-  "velocity": Vector3D {
-    "x": -7.341518909379302,
-    "y": 0.6516718453998647,
-    "z": 1.793388249986199,
-  },
-}
-`;
-
 exports[`TEME > should create a TEME coordinate from classical orbital elements 1`] = `
 TEME {
   "epoch": EpochUTC {

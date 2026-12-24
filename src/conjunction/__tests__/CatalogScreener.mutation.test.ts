@@ -49,7 +49,7 @@ describe('CatalogScreener.screenOneToMany', () => {
       obj(1, 'P', { radius: 0.004 as Kilometers, covariance: cov }),
       [obj(2, 'S', { radius: 0.001 as Kilometers })],
       opts({
-        searchStepSize: 60 as Seconds, tcaTolerance: 0.5 as Seconds, useHighFidelity: true, forceModel: fm, tcaSearchMode: 'coarse-to-fine' as never, coarseStepCap: 30 as Seconds,
+        searchStepSize: 60 as Seconds, refineTca: true, tcaTolerance: 0.5 as Seconds, useHighFidelity: true, forceModel: fm, tcaSearchMode: 'coarse-to-fine' as never, coarseStepCap: 30 as Seconds,
       }),
     );
     const c = assessCalls[0];
@@ -58,7 +58,7 @@ describe('CatalogScreener.screenOneToMany', () => {
     expect(c.secondary).toMatchObject({ name: 'S', radius: 0.001 });
     expect(c.secondary.covariance).toBeUndefined();
     expect(c.opts).toEqual({
-      startTime: 'start', endTime: 'end', searchStepSize: 60, tcaTolerance: 0.5, useHighFidelity: true, forceModel: fm, tcaSearchMode: 'coarse-to-fine', coarseStepCap: 30,
+      startTime: 'start', endTime: 'end', searchStepSize: 60, refineTca: true, tcaTolerance: 0.5, useHighFidelity: true, forceModel: fm, tcaSearchMode: 'coarse-to-fine', coarseStepCap: 30,
     });
   });
 
@@ -167,14 +167,14 @@ describe('CatalogScreener.screenManyToMany and screenCatalog', () => {
     const r = CatalogScreener.screenManyToMany(
       [obj(1, 'A', { radius: 0.002 as Kilometers, covariance: cov })],
       [obj(2, 'B'), obj(3, 'C', { radius: 0.003 as Kilometers }), obj(4, 'BAD')],
-      opts({ searchStepSize: 30 as Seconds, tcaTolerance: 1 as Seconds, useHighFidelity: false, coarseStepCap: 10 as Seconds, riskScaleFactor: 2 as Kilometers }),
+      opts({ searchStepSize: 30 as Seconds, refineTca: true, tcaTolerance: 1 as Seconds, useHighFidelity: false, coarseStepCap: 10 as Seconds, riskScaleFactor: 2 as Kilometers }),
     );
 
     expect(r.map((x) => x.secondaryId)).toEqual(['C', 'B']);
     expect(r[0].riskScore).toBeCloseTo(Math.exp(-0.25), 12);
     expect(assessCalls[0].primary).toMatchObject({ name: 'A', radius: 0.002, covariance: cov });
     expect(assessCalls[1].secondary).toMatchObject({ name: 'C', radius: 0.003 });
-    expect(assessCalls[0].opts).toMatchObject({ searchStepSize: 30, tcaTolerance: 1, useHighFidelity: false, coarseStepCap: 10 });
+    expect(assessCalls[0].opts).toMatchObject({ searchStepSize: 30, refineTca: true, tcaTolerance: 1, useHighFidelity: false, coarseStepCap: 10 });
     expect(CatalogScreener.screenManyToMany([obj(1, 'A')], [obj(2, 'B'), obj(3, 'C')], opts({ maxResults: 1 }))).toHaveLength(1);
     expect(CatalogScreener.screenManyToMany([obj(1, 'A')], [obj(2, 'B'), obj(3, 'C')], opts({ maxResults: 2 }))).toHaveLength(2);
   });
