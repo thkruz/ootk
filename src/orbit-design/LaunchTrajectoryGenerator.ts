@@ -33,7 +33,7 @@ export interface LaunchTrajectoryConfig {
   launchLatDeg: number;
   /** Launch site longitude in degrees. */
   launchLonDeg: number;
-  /** Launch site altitude in km (default 0). */
+  /** Geodetic height of the launch site above the WGS-84 ellipsoid in km (default 0). */
   launchAltKm?: number;
   /** Target orbit perigee altitude in km above the WGS-84 equatorial radius 6378.137 km. */
   perigeeAltKm: number;
@@ -503,17 +503,19 @@ export class LaunchTrajectoryGenerator {
     const rInsert = (insertionAltKm + ALTITUDE_REFERENCE_RADIUS_KM);
     const vOrbital = Math.sqrt(Earth.mu / rInsert); // km/s
 
-    // Generate positions at each timestep
-    const positions: { epoch: EpochUTC; pos: Vector3D<Kilometers> }[] = [];
+    // The pad is specified by geodetic height. Orbital apsides use a fixed reference
+    // radius, so interpolate the actual geocentric radius from the pad to insertion.
+    const pad = LaunchTrajectoryGenerator.geodeticToJ2000_(launchLatDeg * DEG2RAD, launchLonDeg * DEG2RAD, launchAltKm, launchEpoch);
+    const padRadius = pad.magnitude();
+    const positions = [{ epoch: launchEpoch, pos: pad }];
 
-    for (let i = 0; i <= nSteps; i++) {
+    for (let i = 1; i <= nSteps; i++) {
       const t = (i / nSteps);
       const tSec = t * ascentDurationSec;
       const epoch = launchEpoch.roll(tSec as Seconds);
 
-      // Hermite altitude: starts at launchAlt, ends at insertionAlt
-      // h'(0) > 0 (vertical launch velocity), h'(1) ≈ 0 (horizontal at insertion)
-      const alt = LaunchTrajectoryGenerator.hermiteAltitude_(t, launchAltKm, insertionAltKm);
+      const progress = LaunchTrajectoryGenerator.hermiteAltitudeFraction_(t);
+      const radius = padRadius + (rInsert - padRadius) * progress;
 
       // Hermite downrange: starts at 0, ends at downrangeKm
       // d'(0) = 0 (vertical start), d'(1) matches orbital velocity
@@ -524,8 +526,10 @@ export class LaunchTrajectoryGenerator {
         launchLatDeg * DEG2RAD, launchLonDeg * DEG2RAD, azimuthRad, dr,
       );
 
-      // Convert geodetic to J2000 (WGS84 site, full ITRF -> J2000 rotation)
-      const pos = LaunchTrajectoryGenerator.geodeticToJ2000_(lat, lon, alt, epoch);
+      // Keep the rotating ground track's direction while enforcing the radius profile.
+      const height = launchAltKm + (insertionAltKm - launchAltKm) * progress;
+      const track = LaunchTrajectoryGenerator.geodeticToJ2000_(lat, lon, height, epoch);
+      const pos = track.scale(radius / track.magnitude()) as Vector3D<Kilometers>;
 
       positions.push({ epoch, pos });
     }
@@ -590,9 +594,7 @@ export class LaunchTrajectoryGenerator {
   }
 
   /**
-   * Hermite spline for altitude profile.
-   * Starts at launchAlt with positive derivative (vertical launch).
-   * Ends at insertionAlt with near-zero derivative (horizontal insertion).
+   * Fraction of the radial climb, with positive initial slope and zero final slope.
    *
    * Uses smoothstep easing (3t²-2t³) to create an S-curve profile:
    * - Slow initial altitude gain (vertical phase, dense atmosphere)
@@ -603,16 +605,11 @@ export class LaunchTrajectoryGenerator {
    * for smoothstep's zero derivative at t=0, modeling the initial
    * vertical launch phase before the gravity turn begins.
    */
-  private static hermiteAltitude_(t: number, h0: number, h1: number): number {
-    // Smoothstep provides an S-curve matching real launch altitude profiles:
-    // slow start (vertical/atmospheric phase), fast middle (gravity turn), flat end
-    const s = t * t * (3 - 2 * t); // Smoothstep: slow-fast-slow S-curve
+  private static hermiteAltitudeFraction_(t: number): number {
+    const s = t * t * (3 - 2 * t);
+    const verticalBoost = 0.3 * t * (1 - t) * (1 - t);
 
-    // Standard Hermite with zero end-derivatives plus vertical launch derivative
-    const dh = h1 - h0;
-    const verticalBoost = dh * 0.3 * t * (1 - t) * (1 - t); // Extra vertical kick early on
-
-    return h0 + dh * s + verticalBoost;
+    return s + verticalBoost;
   }
 
   /**

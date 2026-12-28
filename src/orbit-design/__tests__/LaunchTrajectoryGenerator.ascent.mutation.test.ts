@@ -47,17 +47,19 @@ describe('LaunchTrajectoryGenerator ascent profile (independent Hermite referenc
     }
   });
 
-  it('follows smoothstep plus the 0.3 vertical boost for altitude', () => {
-    const r = G.generateWithBoundary(cfg);
+  it('follows the Hermite radius profile from the elevated pad through insertion', () => {
+    const r = G.generateWithBoundary({ ...cfg, launchAltKm: 1.5 });
     const n = r.insertionIndex;
+    const padRadius = r.states[0].position.magnitude();
+    const climb = 6378.137 + alt0 - padRadius;
 
-    for (const i of [1, 5, 15, 30, 45, n]) {
+    expect(r.states[0].toITRF().toGeodetic().alt).toBeCloseTo(1.5, 6);
+    for (const i of [1, 5, 15, 30, 45, n - 1, n]) {
       const t = i / n;
       const s = t * t * (3 - 2 * t);
-      const expected = alt0 * s + alt0 * 0.3 * t * (1 - t) * (1 - t);
-      const geo = r.states[i].toITRF().toGeodetic();
+      const expected = padRadius + climb * s + climb * 0.3 * t * (1 - t) * (1 - t);
 
-      expect(geo.alt).toBeCloseTo(expected, 1);
+      expect(r.states[i].position.magnitude()).toBeCloseTo(expected, 6);
     }
   });
 
