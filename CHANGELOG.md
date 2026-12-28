@@ -3,11 +3,21 @@
 This is an automatic changelog that automatically records all changes made to the project. Generated from Git commit
 messages, it details updates like bug fixes and new features, providing a clear history of the project's development.
 
+#### [v8.5.1](https://github.com/thkruz/ootk/compare/v8.5.0...v8.5.1)
+
+- Release the launch insertion fix [`#89`](https://github.com/thkruz/ootk/pull/89)
+- Honor the requested launch insertion radius [`#88`](https://github.com/thkruz/ootk/pull/88)
+- docs(brand): :memo: add the OOTK logos [`#87`](https://github.com/thkruz/ootk/pull/87)
+- fix(orbit-design): :bug: honor the requested launch insertion radius [`b12cc4c`](https://github.com/thkruz/ootk/commit/b12cc4c1aa15cbf9bea0dd837e758183fab1e004)
+
 #### [v8.5.0](https://github.com/thkruz/ootk/compare/v8.4.0...v8.5.0)
+
+> 24 December 2026 
 
 - feat: improve orbital prediction, Earth orientation and observation accuracy [`#86`](https://github.com/thkruz/ootk/pull/86)
 - test(validation): include the Orekit reference suite in OOTK [`#80`](https://github.com/thkruz/ootk/pull/80)
 - test(validation): cross-check orbit states, time and geometry with Orekit [`#79`](https://github.com/thkruz/ootk/pull/79)
+- chore(release): :wrench: 8.5.0 [skip ci] [`a549a2f`](https://github.com/thkruz/ootk/commit/a549a2f25b334a1b1c4713a15d11469f7ae7b416)
 - build: trim bundle whitespace and record 31 new public exports [`dcc3c37`](https://github.com/thkruz/ootk/commit/dcc3c37603cce6c0566cfffa5c57aa21256305c8)
 - Merge WGS84 geometry and reconcile legacy orientation corrections with IERS 2010 [`954c168`](https://github.com/thkruz/ootk/commit/954c168d0daa6edbee66c553395c3b99d93ff109)
 - Merge adaptive propagation and stable eclipse contact calculations [`ad38441`](https://github.com/thkruz/ootk/commit/ad38441fb5d6f1852d519b4495308c7d28145687)
@@ -40,10 +50,10 @@ messages, it details updates like bug fixes and new features, providing a clear 
 - feat(prediction): default to refined searches and validated higher precision propagation [`f9f80e1`](https://github.com/thkruz/ootk/commit/f9f80e1dd4566b78f4f4857b5d880d596649b970)
 - fix(coordinate): preserve hyperbolic anomaly and near-equatorial precision [`7cbcb55`](https://github.com/thkruz/ootk/commit/7cbcb552618e2d415340673300f39fc58f871aab)
 - fix(body): stabilize solar illumination near eclipse contacts [`091d602`](https://github.com/thkruz/ootk/commit/091d60285bb249376770b6d07b68ecaec16a5799)
-- fix(orbit-determination): keep Gooding ranges consistent and preserve fractional TLE epochs [`c8597c9`](https://github.com/thkruz/ootk/commit/c8597c960c5b297af9395534b003fd51f8a74fe5)
 - test(objects): compare ISS azimuth across the north crossing [`20dc13c`](https://github.com/thkruz/ootk/commit/20dc13ce542a39fcb057cb81f36df2c3bb7ab338)
 - Merge adaptive clock correction for precision prediction validation [`21cbc2b`](https://github.com/thkruz/ootk/commit/21cbc2b12c193d2434694f2377b199bddd5a409d)
 - fix(parsers): preserve OMM units, derivative scaling and epoch precision [`4531e55`](https://github.com/thkruz/ootk/commit/4531e55fe7ba64744598af0f27fca74ade3df83f)
+- fix(orbit-determination): keep Gooding ranges consistent and preserve fractional TLE epochs [`c8597c9`](https://github.com/thkruz/ootk/commit/c8597c960c5b297af9395534b003fd51f8a74fe5)
 
 #### [v8.4.0](https://github.com/thkruz/ootk/compare/v8.3.1...v8.4.0)
 
