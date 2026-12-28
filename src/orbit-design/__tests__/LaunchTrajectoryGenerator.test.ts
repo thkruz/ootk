@@ -175,6 +175,29 @@ describe('LaunchTrajectoryGenerator', () => {
     });
   });
 
+  describe('orbital altitude reference', () => {
+    // The API measures apsides above the WGS-84 equatorial radius, even off the equator.
+    const referenceKm = 6378.137;
+
+    it.each([
+      ['circular', 400, 400, 51.6, 400],
+      ['elliptical', 300, 1500, 51.6, 300],
+      ['plane change', 400, 400, 10, 400],
+      ['transfer', 35786, 35786, 51.6, 185],
+      ['transfer and plane change', 35786, 35786, 0, 185],
+    ] as const)('preserves insertion radius and final apsides for %s', (_name, perigeeAltKm, apogeeAltKm, inclinationDeg, insertionKm) => {
+      const result = LaunchTrajectoryGenerator.generateWithPlaneChange({
+        ...baseConfig, perigeeAltKm, apogeeAltKm, inclinationDeg, ascentStepSec: 5,
+      }, { targetInclinationDeg: inclinationDeg });
+      const insertion = result.states[result.insertionIndex];
+      const final = result.states[result.states.length - 1].toClassicalElements();
+
+      expect(Math.abs(insertion.position.magnitude() - referenceKm - insertionKm)).toBeLessThan(1e-6);
+      expect(Math.abs(final.perigee - perigeeAltKm)).toBeLessThan(1e-3);
+      expect(Math.abs(final.apogee - apogeeAltKm)).toBeLessThan(1e-3);
+    });
+  });
+
   describe('generate()', () => {
     it('should produce a non-empty array of J2000 states for LEO direct', () => {
       const states = LaunchTrajectoryGenerator.generate(baseConfig);
@@ -938,6 +961,7 @@ describe('LaunchTrajectoryGenerator QA 2026-10 regression', () => {
     const a = 1 / (2 / r - (v * v) / Earth.mu);
     const flightPathSin = insertion.position.dot(insertion.velocity) / (r * v);
 
+    expect(Math.abs(r - (6378.137 + 300))).toBeLessThan(1e-6);
     expect(Math.abs(flightPathSin)).toBeLessThan(1e-9);
     expect(Math.abs(2 * a - r - (6378.137 + 1500))).toBeLessThan(1e-6);
 
