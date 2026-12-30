@@ -149,6 +149,7 @@ exports[`Export Snapshot > should export the expected public API surface 1`] = `
   "EquinoctialElements",
   "estimateBreakupEpoch",
   "estimateRcs",
+  "estimateTleError",
   "estimateVmagFromRcs",
   "EulerAngles",
   "evalPoly",

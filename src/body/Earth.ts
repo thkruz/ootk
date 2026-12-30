@@ -35,7 +35,12 @@ import { PrecessionAngles } from './PrecessionAngles';
 // WGS84 geometry constants (a = 6378.137 km), defined in utils/constants and exported here for geometry code.
 export { WGS84_A, WGS84_B, WGS84_E2, WGS84_F } from '../utils/constants';
 
+/** The nutation angles that depend on the epoch alone, with the epoch they belong to. */
+type NutationSeries = Omit<NutationAngles, 'gast'> & { posix: number };
+
 export class Earth {
+  private static lastNutationSeries_: NutationSeries | null = null;
+
   private constructor() {
     // disable constructor
   }
@@ -112,10 +117,32 @@ export class Earth {
    * 0.00264" sin(Om) + 0.000063" sin(2 Om) (IERS Conventions 1996). `gast` is GMST plus the
    * equation of the equinoxes, wrapped to [0, 2pi). Optional UT1 minus UTC in seconds
    * affects only GAST. The nutation series always uses TT.
+   *
+   * The series result is kept for the last epoch asked for, because converting many satellites at
+   * one moment asks for the same angles each time.
    * @param epoch UTC epoch.
    * @returns Nutation angles in radians.
    */
   static nutation(epoch: EpochUTC, dut1Seconds = 0): NutationAngles {
+    let series = Earth.lastNutationSeries_;
+
+    if (series?.posix !== epoch.posix) {
+      series = Earth.nutationSeries_(epoch);
+      Earth.lastNutationSeries_ = series;
+    }
+
+    const { dPsi, dEps, mEps, eps, eqEq } = series;
+    let gast = (epoch.gmstAngle(dut1Seconds) + eqEq) % TAU;
+
+    if (gast < 0) {
+      gast += TAU;
+    }
+
+    return { dPsi, dEps, mEps, eps, eqEq, gast: gast as Radians };
+  }
+
+  /** Sums the nutation series for one epoch: every angle of {@link Earth.nutation} except `gast`. */
+  private static nutationSeries_(epoch: EpochUTC): NutationSeries {
     const t = epoch.toTT().toJulianCenturies();
     const moonAnom = evalPoly(t, Earth.moonAnomPoly_);
     const sunAnom = evalPoly(t, Earth.sunAnomPoly_);
@@ -144,19 +171,14 @@ export class Earth {
       deltaPsi * Math.cos(meanEpsilon) +
       0.00264 * asec2rad * Math.sin(moonRaan) +
       0.000063 * asec2rad * Math.sin(2.0 * moonRaan);
-    let gast = (epoch.gmstAngle(dut1Seconds) + eqEq) % TAU;
-
-    if (gast < 0) {
-      gast += TAU;
-    }
 
     return {
+      posix: epoch.posix,
       dPsi: deltaPsi as Radians,
       dEps: deltaEpsilon as Radians,
       mEps: meanEpsilon as Radians,
       eps: epsilon as Radians,
       eqEq: eqEq as Radians,
-      gast: gast as Radians,
     };
   }
 
