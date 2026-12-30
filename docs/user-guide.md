@@ -1204,6 +1204,24 @@ and km^2/s^2), axes in R, I, C order, frame `RIC`. The `caps` are 1-sigma limits
 order and are squared internally; a capped axis has variance exactly cap^2 and correlations are
 preserved.
 
+### Expected error by element set age
+
+`estimateTleError` answers a simpler question: how far off can this element set be by now? It returns 1-sigma
+radial, in-track and cross-track errors in km for a typical object in the same kind of orbit.
+
+```typescript
+import { estimateTleError } from 'ootk';
+
+const error = estimateTleError({ ageDays: 7, perigee: 720, apogee: 780, bstar: 2.5e-4 });
+
+console.log(error?.inTrack); // in-track 1-sigma error in km
+console.log(error?.rss); // all three directions together, in km
+```
+
+The growth with age was fitted to orbit history, and the error at the epoch comes from a published ESA study;
+the function's own documentation has the source, the method and the limits. It is an estimate: use a measured
+covariance where you have one, and expect larger errors after a maneuver.
+
 ### Covariance sampling
 
 `CovarianceSample(state, covariance, tle?)` propagates a covariance through sigma points:
